@@ -1,0 +1,16 @@
+# Core WebUI & AI Video Production Pipeline Dependencies
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.0.0
+requests>=2.31.0
+httpx>=0.27.0
+ollama>=0.4.0
+edge-tts>=7.0.0
+Pillow>=10.0.0
+numpy>=1.26.0
+faster-whisper>=1.1.0
+srt_equalizer>=0.1.0
+termcolor>=2.4.0
+soundfile>=0.12.1
+moviepy>=1.0.3,<2.0.0

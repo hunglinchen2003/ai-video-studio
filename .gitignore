@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+config.json
+.env
+.mp/
+.cache/
+venv/
+.venv/
+outputs/
+user_images/
+Songs/
+google-maps-scraper-0.9.7/
+niche.txt
+*.exe
+auto.sh
+.DS_Store
+Thumbs.db

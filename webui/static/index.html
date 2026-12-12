@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI影片製作軟體</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8ea0bc;
+      --accent: #4f8cff;
+      --accent-2: #22d3ee;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: radial-gradient(circle at top right, #13213d 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(11, 15, 23, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #07111f; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; letter-spacing: 0.3px; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      text-decoration: none;
+    }
+    .pill:hover { border-color: var(--accent); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .layout {
+      max-width: 1480px; margin: 0 auto; padding: 20px;
+      display: grid; grid-template-columns: minmax(390px, 520px) 1fr; gap: 20px;
+    }
+    @media (max-width: 1020px) { .layout { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    }
+    .card h2 {
+      margin: 0 0 14px; font-size: 15px; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px;
+      color: var(--accent-2); margin: 16px 0 8px;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 11px; font-size: 13px; font-family: inherit;
+      transition: border-color .15s;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 76px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .field { margin-bottom: 10px; }
+    .check-row {
+      display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 10px 0;
+      font-size: 13px; color: var(--text);
+    }
+    .check-row label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text); cursor: pointer; }
+
+    .subpanel {
+      background: rgba(25, 34, 51, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .mode-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+    }
+    .mode-tab {
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+      cursor: pointer; text-align: center; transition: all .15s;
+    }
+    .mode-tab.active {
+      background: linear-gradient(135deg, rgba(79,140,255,0.22), rgba(34,211,238,0.16));
+      border-color: var(--accent); color: var(--text);
+      box-shadow: 0 0 0 1px rgba(79,140,255,0.35);
+    }
+    .vision-slide-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .vision-slide-row {
+      display: grid; grid-template-columns: 92px 1fr; gap: 10px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px;
+    }
+    .vision-slide-row.ready { border-color: rgba(34, 197, 94, 0.55); }
+    .vision-slide-row img {
+      width: 92px; height: 92px; object-fit: cover; border-radius: 6px; cursor: pointer; display: block;
+    }
+    .vision-slide-row textarea { min-height: 76px; font-size: 12.5px; line-height: 1.5; padding: 7px 9px; }
+    .confirm-banner {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      margin: 10px 0;
+      line-height: 1.5;
+    }
+    .btn-confirm {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: transparent; color: #fff; flex: 1;
+    }
+    .btn-confirm:hover { filter: brightness(1.1); background: linear-gradient(135deg, #16a34a, #059669); }
+    .dropzone {
+      border: 1.5px dashed #3b537a;
+      border-radius: 10px;
+      padding: 18px 12px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(15, 23, 38, 0.7);
+      transition: border-color .15s, background .15s;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent-2);
+      background: rgba(34, 211, 238, 0.08);
+      color: var(--text);
+    }
+    .upload-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px;
+      margin-top: 10px;
+    }
+    .upload-thumb {
+      position: relative; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden;
+    }
+    .upload-thumb img {
+      width: 100%; height: 96px; object-fit: cover; display: block; cursor: pointer;
+    }
+    .upload-thumb .idx-tag {
+      position: absolute; top: 4px; left: 4px;
+      background: rgba(7, 17, 31, 0.85); color: var(--accent-2);
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+    }
+    .upload-thumb .controls {
+      display: flex; justify-content: space-between; padding: 4px; gap: 3px;
+      background: #0d1422;
+    }
+    .upload-thumb .controls button {
+      padding: 2px 6px; font-size: 11px; border-radius: 5px; flex: 1;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button, .btn-link {
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      background: var(--panel-2); color: var(--text); text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all .15s;
+    }
+    button:hover, .btn-link:hover { border-color: var(--accent); background: #22304a; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      border-color: transparent; color: #fff; flex: 1;
+    }
+    .btn-primary:hover { filter: brightness(1.1); background: linear-gradient(135deg, var(--accent), #2563eb); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-danger { color: #fca5a5; border-color: #7f1d1d; }
+    .btn-danger:hover { background: #7f1d1d; color: #fff; }
+
+    .progress-wrap {
+      height: 10px; background: var(--panel-2); border-radius: 999px;
+      overflow: hidden; border: 1px solid var(--border); margin: 10px 0;
+    }
+    .progress-bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width .35s ease;
+    }
+    .badge {
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: #1e293b; color: var(--muted);
+    }
+    .badge.running { background: rgba(79,140,255,0.2); color: #93c5fd; }
+    .badge.completed { background: rgba(34,197,94,0.2); color: #86efac; }
+    .badge.failed { background: rgba(239,68,68,0.2); color: #fca5a5; }
+
+    .log-box {
+      background: #080c13; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; line-height: 1.5; max-height: 170px; overflow-y: auto;
+      color: #a5b4fc; white-space: pre-wrap;
+    }
+    .storyboard {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px;
+      margin-top: 10px;
+    }
+    .scene-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden;
+    }
+    .scene-card img {
+      width: 100%; aspect-ratio: 9/14; object-fit: cover; display: block; cursor: pointer;
+    }
+    .scene-card .cap {
+      padding: 6px; font-size: 11px; color: var(--muted);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .video-box {
+      margin-top: 14px; background: #05080f; border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; text-align: center;
+    }
+    .video-box video {
+      max-width: 100%; max-height: 520px; border-radius: 8px; background: #000;
+    }
+
+    .job-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .job-item {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer; transition: border-color .15s;
+    }
+    .job-item:hover, .job-item.active { border-color: var(--accent); }
+    .job-meta { flex: 1; min-width: 220px; }
+    .job-meta .t { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+    .job-meta .sub { font-size: 12px; color: var(--muted); }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 99;
+      background: #16233a; border: 1px solid var(--accent); color: var(--text);
+      padding: 11px 16px; border-radius: 10px; font-size: 13px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.45); display: none; max-width: 440px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 50;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; max-width: 560px; width: 100%; max-height: 90vh; overflow-y: auto;
+    }
+    .modal img { width: 100%; border-radius: 8px; margin-top: 10px; }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo">AI</div>
+      <div>
+        <h1>AI影片製作軟體</h1>
+        <small>Ollama 腳本 × ComfyUI / 自備圖片 / 圖片解說 / 第三方素材庫 × 自動配音字幕成片</small>
+      </div>
+    </div>
+    <div class="status-bar">
+      <span class="pill" id="ollamaPill"><span class="dot" id="ollamaDot"></span><span id="ollamaText">Ollama 檢查中...</span></span>
+      <span class="pill" id="comfyPill"><span class="dot" id="comfyDot"></span><span id="comfyText">ComfyUI 檢查中...</span></span>
+      <a class="pill" id="openComfyLink" href="#" target="_blank">開啟 ComfyUI ↗</a>
+      <a class="pill" id="openWebuiLink" href="#" target="_blank">開啟 Open WebUI ↗</a>
+      <a class="pill" id="openLocmodelLink" href="#" target="_blank">開啟 LocModel ↗</a>
+      <button class="btn-sm" onclick="refreshStatus()">重新整理狀態</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Studio Controls -->
+    <section class="card">
+      <h2>
+        <span>影片製作設定</span>
+        <button class="btn-sm" onclick="saveSettings()">儲存預設</button>
+      </h2>
+
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab active" id="tab_topic_script" onclick="setVideoMode('topic_script')">📝 主題／腳本生成影片</button>
+        <button type="button" class="mode-tab" id="tab_image_narration" onclick="setVideoMode('image_narration')">👁️ 分析圖片解說成片</button>
+      </div>
+
+      <!-- Shared basic language + aspect ratio + fit mode -->
+      <div class="row">
+        <div>
+          <label>影片語言</label>
+          <select id="language">
+            <option value="繁體中文" selected>繁體中文</option>
+            <option value="English">English</option>
+            <option value="簡體中文">簡體中文</option>
+            <option value="日本語">日本語</option>
+          </select>
+        </div>
+        <div>
+          <label>影片比例</label>
+          <select id="aspect_ratio">
+            <option value="9:16" selected>9:16 豎屏短片</option>
+            <option value="16:9">16:9 橫屏影片</option>
+            <option value="1:1">1:1 方形影片</option>
+            <option value="4:5">4:5 IG 貼文</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>圖片排版方式（防止圖片被裁切）</label>
+        <select id="image_fit_mode">
+          <option value="white_frame" selected>🖼️ 完整顯示不裁切（加白色外框，確保整張圖片都在影片內）</option>
+          <option value="black_frame">⬛ 完整顯示不裁切（加深色外框）</option>
+          <option value="cover">✂️ 滿版填滿（自動裁切多餘邊緣）</option>
+        </select>
+      </div>
+
+      <!-- === MODE 2: VISION IMAGE ANALYSIS COMMENTARY === -->
+      <div id="mode_image_narration" style="display:none;">
+        <div class="section-title">1. 上傳圖片（可多張排序）</div>
+        <div class="subpanel">
+          <div class="dropzone" id="visionDropzone" onclick="document.getElementById('userImagesInput').click()">
+            <strong>👁️ 點此選擇或拖曳圖片（簡報 / 照片 / 圖表 / 產品照）</strong>
+            <div class="hint">流程：① 上傳圖片 → ② AI 讀圖寫解說 → ③ 您逐張修改確認台詞 → ④ 生成語音與影片（預設加白色外框不裁切）</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+            <span class="hint">已上傳：<strong id="visionUploadCount" style="color:var(--accent-2);">0</strong> 張 · <span id="visionReadySummary">尚無台詞</span></span>
+            <button type="button" class="btn-sm btn-danger" onclick="clearUserImages()">清空全部</button>
+          </div>
+        </div>
+
+        <div class="section-title">2. 視覺分析 AI 模型（地端模型 或 Gemini API）</div>
+        <div class="subpanel">
+          <div class="field">
+            <label>選擇視覺分析引擎</label>
+            <select id="vision_provider" onchange="onVisionProviderChange()">
+              <option value="ollama" selected>🖥️ 地端 Ollama 視覺模型（DGX Spark 本地免費 · gemma4 / qwen3.6）</option>
+              <option value="gemini">☁️ Google Gemini API（填入 Gemini API Key）</option>
+            </select>
+          </div>
+
+          <div id="vision_ollama_box">
+            <div class="row" style="align-items:end;margin-bottom:0;">
+              <div>
+                <label>地端視覺模型（支援看圖）</label>
+                <select id="vision_ollama_model"></select>
+              </div>
+              <div>
+                <button type="button" class="btn-sm" id="btnTestVisionOllama" style="width:100%;" onclick="testVision()">測試地端視覺模型</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="vision_gemini_box" style="display:none;">
+            <div class="field">
+              <label>Google Gemini API Key（可至 aistudio.google.com 取得）</label>
+              <input id="gemini_api_key" type="password" placeholder="貼上 AIza... 開頭的 Gemini API Key" />
+            </div>
+            <div class="row" style="align-items:end;margin-bottom:0;">
+              <div>
+                <label>Gemini 視覺模型</label>
+                <select id="gemini_vision_model">
+                  <option value="gemini-2.5-flash" selected>Gemini 2.5 Flash（推薦：快速準確）</option>
+                  <option value="gemini-2.5-pro">Gemini 2.5 Pro（深度分析）</option>
+                  <option value="gemini-2.0-flash">Gemini 2.0 Flash（輕量高速）</option>
+                </select>
+              </div>
+              <div>
+                <button type="button" class="btn-sm" id="btnTestVisionGemini" style="width:100%;" onclick="testVision()">測試 Gemini 視覺連線</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title">3. 解說風格與台詞審閱修改</div>
+        <div class="field">
+          <label>影片標題 / 主題背景（選填，可幫助 AI 更精準掌握解說方向）</label>
+          <input id="vision_topic" type="text" placeholder="例如：DGX Spark 硬體架構簡報解說、京都五日攝影作品導覽" />
+        </div>
+        <div class="row">
+          <div>
+            <label>解說口吻風格</label>
+            <select id="vision_style">
+              <option value="專業科普解說" selected>專業科普解說</option>
+              <option value="簡報演講主講人">簡報演講主講人</option>
+              <option value="產品介紹行銷">產品介紹行銷</option>
+              <option value="輕鬆說書故事">輕鬆說書故事</option>
+              <option value="旅遊攝影導覽">旅遊攝影導覽</option>
+              <option value="學術研究圖表解析">學術研究圖表解析</option>
+            </select>
+          </div>
+          <div>
+            <label>每張圖目標解說秒數（5 ~ 180 秒）</label>
+            <input id="vision_seconds_per_image" type="number" min="5" max="180" value="15" />
+          </div>
+        </div>
+        <div class="field">
+          <label>額外解說要求（選填，例如：請重點解讀圖表數字、語氣活潑一點）</label>
+          <input id="vision_instruction" type="text" placeholder="選填..." />
+        </div>
+
+        <div class="btn-row" style="margin-top:6px;margin-bottom:8px;">
+          <button type="button" class="btn-primary" id="btnAnalyzePreview" onclick="analyzeImagesPreview()">👁️ 第 1 步：AI 讀圖並撰寫逐圖解說台詞</button>
+        </div>
+        <div id="analyzeProgressBox" style="display:none;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--accent-2);">
+            <span id="analyzeProgressText">正在分析圖片...</span>
+            <span id="analyzeProgressPct">0%</span>
+          </div>
+          <div class="progress-wrap"><div class="progress-bar" id="analyzeProgressBar"></div></div>
+        </div>
+        <div id="visionConfirmBanner" class="confirm-banner" style="display:none;"></div>
+
+        <!-- Editable per-image commentary review cards -->
+        <div class="vision-slide-list" id="visionSlideList"></div>
+      </div>
+
+      <!-- === MODE 1: TOPIC / SCRIPT VIDEO === -->
+      <div id="mode_topic_script">
+      <div class="section-title">1. 主題與腳本</div>
+      <div class="field">
+        <label>影片主題（留空則由下方「領域」讓 Ollama 自動發想）</label>
+        <input id="topic" type="text" placeholder="例如：為什麼 NVIDIA DGX Spark 改變了個人 AI 開發？" />
+      </div>
+      <div class="field">
+        <label>頻道領域 / Niche（主題留空時使用）</label>
+        <input id="niche" type="text" placeholder="例如：AI 科技、健康科普、太空探索" value="AI 科技與未來趨勢" />
+      </div>
+      <div class="field">
+        <label>快速時長預設（最高支援 60 分鐘 / 1 小時完整長片）</label>
+        <div class="btn-row" style="margin-top:0;gap:6px;">
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(0, 5, 5)">短片 ~30秒</button>
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(1, 10, 6)">1 分鐘</button>
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(5, 40, 15)">5 分鐘</button>
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(15, 120, 30)">15 分鐘</button>
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(30, 240, 60)">30 分鐘</button>
+          <button type="button" class="btn-sm" onclick="applyDurationPreset(60, 480, 120)">60 分鐘 (1小時)</button>
+        </div>
+      </div>
+      <div class="row-3">
+        <div>
+          <label>目標長度(分,0~60)</label>
+          <input id="target_duration_minutes" type="number" min="0" max="60" step="0.5" value="0" oninput="updatePacingHint()" />
+        </div>
+        <div>
+          <label>腳本句數(2~500)</label>
+          <input id="script_sentence_length" type="number" min="2" max="500" value="5" />
+        </div>
+        <div id="imageCountField">
+          <label>分鏡張數(1~360)</label>
+          <input id="image_count" type="number" min="1" max="360" value="5" oninput="updatePacingHint()" />
+        </div>
+      </div>
+      <div id="pacingHint" class="hint" style="margin-top:-4px;margin-bottom:10px;"></div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>自訂旁白腳本（選填；或點右側先請 Ollama 產出草稿再編修）</span>
+          <button class="btn-sm" id="btnPreviewScript" onclick="previewScript()">用 Ollama 生成腳本草稿</button>
+        </label>
+        <textarea id="custom_script" placeholder="留空時系統會自動請 Ollama 撰寫腳本..."></textarea>
+      </div>
+
+      <div class="section-title">2. DGX Spark Ollama 串接</div>
+      <div class="row">
+        <div>
+          <label>Ollama URL</label>
+          <input id="ollama_base_url" type="text" value="http://127.0.0.1:11434" />
+        </div>
+        <div>
+          <label>Ollama 模型</label>
+          <select id="ollama_model"></select>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:0;margin-bottom:8px;">
+        <button class="btn-sm" id="btnTestOllama" onclick="testOllama()">測試 Ollama 連線</button>
+      </div>
+
+      <div class="section-title">3. 圖片與視覺素材來源</div>
+      <div class="field">
+        <label>選擇圖片來源模式</label>
+        <select id="image_provider" onchange="onImageProviderChange()">
+          <option value="comfyui" selected>🎨 ComfyUI 本地生圖（DGX Spark · Qwen-Image 2.1 / SD 1.5 / 自訂）</option>
+          <option value="upload">📁 自行提供圖片（上傳本機圖片並排序）</option>
+          <option value="free_stock">🌐 免費第三方公開圖庫自動下載（免 API Key · Openverse / Wikimedia）</option>
+          <option value="pexels">📷 Pexels 第三方圖庫自動下載（需 Pexels API Key）</option>
+          <option value="pixabay">🖼️ Pixabay 第三方圖庫自動下載（需 Pixabay API Key）</option>
+          <option value="nanobanana2">✨ Nano Banana 2 / Gemini 原生生圖 API（內建預設）</option>
+        </select>
+      </div>
+
+      <!-- Mode A: ComfyUI -->
+      <div class="subpanel" id="panel_comfyui">
+        <div class="field">
+          <label>視覺風格提示（選填，將套用到所有 ComfyUI 分鏡）</label>
+          <input id="visual_style" type="text" placeholder="例如：cinematic 8k photorealistic, dramatic rim lighting" />
+        </div>
+        <div class="row">
+          <div>
+            <label>ComfyUI URL</label>
+            <input id="comfyui_base_url" type="text" value="http://127.0.0.1:8188" />
+          </div>
+          <div>
+            <label>生圖 Workflow 預設集</label>
+            <select id="comfyui_preset" onchange="onPresetChange()">
+              <option value="qwen_image_2_1" selected>Qwen-Image 2.1（推薦：8步高畫質）</option>
+              <option value="sd15">Stable Diffusion 1.5（經典快速）</option>
+              <option value="custom">自訂 ComfyUI API Workflow JSON</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>取樣步數 Steps</label>
+            <input id="comfyui_steps" type="number" min="1" max="60" value="8" />
+          </div>
+          <div>
+            <label>引導係數 CFG</label>
+            <input id="comfyui_cfg" type="number" step="0.5" min="0.5" max="20" value="1.0" />
+          </div>
+        </div>
+        <div class="field">
+          <label>負向提示詞 (Negative Prompt)</label>
+          <input id="comfyui_negative_prompt" type="text" value="low quality, blurry, watermark, text, logo, bad anatomy, extra digits, extra limbs" />
+        </div>
+        <div class="field" id="customWorkflowBox" style="display:none;">
+          <label style="display:flex;justify-content:space-between;align-items:center;">
+            <span>自訂 ComfyUI API JSON（{{PROMPT}}, {{NEGATIVE_PROMPT}}, {{WIDTH}}, {{HEIGHT}}, {{SEED}}, {{STEPS}}, {{CFG}}）</span>
+            <button class="btn-sm" onclick="loadWorkflowTemplate('qwen_image_2_1')">匯入 Qwen 範本</button>
+          </label>
+          <textarea id="comfyui_custom_workflow" style="min-height:130px;font-family:monospace;font-size:11px;" placeholder="貼上從 ComfyUI Save (API Format) 匯出的 JSON..."></textarea>
+        </div>
+        <button class="btn-sm" id="btnTestComfy" onclick="testImageSource()">測試 ComfyUI 生圖</button>
+      </div>
+
+      <!-- Mode B: User Uploaded Images -->
+      <div class="subpanel" id="panel_upload" style="display:none;">
+        <div class="dropzone" id="imageDropzone" onclick="document.getElementById('userImagesInput').click()">
+          <strong>📁 點此選擇多張圖片，或直接將圖片拖曳到此處</strong>
+          <div class="hint">支援 PNG / JPG / WEBP / BMP · 預設會加上白色外框完整保留整張圖片不被裁切</div>
+        </div>
+        <input id="userImagesInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple style="display:none;" onchange="uploadUserImages(this.files)" />
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+          <span class="hint">已準備自備圖片：<strong id="uploadCount" style="color:var(--accent-2);">0</strong> 張（可用 ◀ ▶ 調整播放順序）</span>
+          <button class="btn-sm btn-danger" onclick="clearUserImages()">清空全部</button>
+        </div>
+        <div class="upload-grid" id="uploadGrid"></div>
+      </div>
+
+      <!-- Mode C: Free Stock (No API Key) -->
+      <div class="subpanel" id="panel_free_stock" style="display:none;">
+        <div class="hint" style="margin-bottom:10px;">
+          ✅ <strong>完全免 API Key</strong>：Ollama 會自動把腳本拆解成英文圖庫關鍵字，從 <strong>Openverse（CC 授權公開圖庫）</strong> 與 <strong>Wikimedia Commons</strong> 自動下載高解析度配圖。
+        </div>
+        <div class="row" style="margin-bottom:0;align-items:end;">
+          <div>
+            <label>測試搜尋關鍵字（英文）</label>
+            <input id="test_free_stock_q" type="text" value="futuristic technology" />
+          </div>
+          <div>
+            <button class="btn-sm" id="btnTestFreeStock" style="width:100%;" onclick="testImageSource()">測試公開圖庫下載</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode D: Pexels -->
+      <div class="subpanel" id="panel_pexels" style="display:none;">
+        <div class="field">
+          <label>Pexels API Key（免費申請：pexels.com/api）</label>
+          <input id="pexels_api_key" type="password" placeholder="貼上您的 Pexels API Key..." />
+        </div>
+        <div class="row" style="margin-bottom:0;align-items:end;">
+          <div>
+            <label>測試搜尋關鍵字（英文）</label>
+            <input id="test_pexels_q" type="text" value="modern city night" />
+          </div>
+          <div>
+            <button class="btn-sm" id="btnTestPexels" style="width:100%;" onclick="testImageSource()">測試 Pexels 下載</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode E: Pixabay -->
+      <div class="subpanel" id="panel_pixabay" style="display:none;">
+        <div class="field">
+          <label>Pixabay API Key（免費申請：pixabay.com/api/docs）</label>
+          <input id="pixabay_api_key" type="password" placeholder="貼上您的 Pixabay API Key..." />
+        </div>
+        <div class="row" style="margin-bottom:0;align-items:end;">
+          <div>
+            <label>測試搜尋關鍵字（英文）</label>
+            <input id="test_pixabay_q" type="text" value="nature mountain sunrise" />
+          </div>
+          <div>
+            <button class="btn-sm" id="btnTestPixabay" style="width:100%;" onclick="testImageSource()">測試 Pixabay 下載</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode F: Nano Banana 2 (Original MoneyPrinterV2 Built-in Gemini Image API) -->
+      <div class="subpanel" id="panel_nanobanana2" style="display:none;">
+        <div class="hint" style="margin-bottom:8px;">
+          此為內建的 <strong>Nano Banana 2（Google Gemini Image API）</strong>，需填入 Gemini API Key。
+        </div>
+        <div class="field">
+          <label>API Key (Gemini / Nano Banana 2)</label>
+          <input id="nanobanana2_api_key" type="password" placeholder="貼上 Gemini API Key..." />
+        </div>
+        <div class="row">
+          <div>
+            <label>API Base URL</label>
+            <input id="nanobanana2_api_base_url" type="text" value="https://generativelanguage.googleapis.com/v1beta" />
+          </div>
+          <div>
+            <label>模型名稱</label>
+            <input id="nanobanana2_model" type="text" value="gemini-3.1-flash-image-preview" />
+          </div>
+        </div>
+        <button class="btn-sm" id="btnTestNano" onclick="testImageSource()">測試 Nano Banana 2 生圖</button>
+      </div>
+      </div><!-- end #mode_topic_script -->
+
+      <div class="section-title">4. 旁白語音、字幕與背景音樂</div>
+      <div class="row">
+        <div>
+          <label>TTS 語音引擎</label>
+          <select id="tts_provider" onchange="populateVoices()">
+            <option value="edge_tts" selected>Edge TTS（支援繁中／英／日）</option>
+            <option value="kittentts">KittenTTS（純本地離線英文）</option>
+          </select>
+        </div>
+        <div>
+          <label>旁白聲線</label>
+          <select id="tts_voice"></select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>背景音樂 BGM（選填）</label>
+          <select id="bgm_filename"><option value="">不使用背景音樂</option></select>
+        </div>
+        <div>
+          <label>BGM 音量（0.0 ~ 0.5）</label>
+          <input id="bgm_volume" type="number" step="0.02" min="0" max="0.5" value="0.12" />
+        </div>
+      </div>
+      <div class="field">
+        <label>上傳新的 BGM 音檔 (.mp3 / .wav)</label>
+        <input id="bgmUploadInput" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac" onchange="uploadBgm()" />
+      </div>
+      <div class="row">
+        <div>
+          <label>字幕對齊引擎</label>
+          <select id="stt_mode">
+            <option value="local_whisper" selected>本地 Whisper (faster-whisper)</option>
+            <option value="script_align">腳本字數比例對齊（免辨識、最快）</option>
+          </select>
+        </div>
+        <div class="check-row" style="margin-top:20px;">
+          <label><input id="enable_subtitles" type="checkbox" checked /> 燒錄字幕</label>
+          <label><input id="enable_ken_burns" type="checkbox" checked /> 運鏡緩動</label>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="btnStartJob" onclick="startJob()">🚀 開始製作影片</button>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Progress + Output Gallery -->
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <section class="card" id="activeJobCard">
+        <h2>
+          <span>即時製作進度與預覽</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn-sm btn-danger" id="btnCancelJob" style="display:none;" onclick="cancelCurrentJob()">⏹ 取消任務</button>
+            <span class="badge" id="jobBadge">待命中</span>
+          </div>
+        </h2>
+        <div id="activeJobEmpty" style="color:var(--muted);font-size:13px;padding:12px 0;">
+          在左側選擇圖片來源（ComfyUI 生圖、自行上傳圖片、或第三方圖庫自動下載），輸入主題並按下「🚀 開始製作影片」。
+        </div>
+        <div id="activeJobBody" style="display:none;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;">
+            <strong id="jobTitleText">-</strong>
+            <span id="jobProgressPct">0%</span>
+          </div>
+          <div class="progress-wrap"><div class="progress-bar" id="jobProgressBar"></div></div>
+
+          <div id="videoPlayerWrap" class="video-box" style="display:none;">
+            <video id="jobVideo" controls playsinline></video>
+            <div class="btn-row" style="justify-content:center;">
+              <a class="btn-link btn-primary" id="jobDownloadBtn" href="#" download style="flex:0 0 auto;">⬇ 下載 MP4 影片</a>
+            </div>
+          </div>
+
+          <div class="section-title">旁白腳本與簡介</div>
+          <div id="jobScriptBox" style="background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;white-space:pre-wrap;"></div>
+          <div id="jobDescBox" class="hint" style="margin-top:6px;"></div>
+
+          <div class="section-title">分鏡畫面 (<span id="sceneCount">0</span>)</div>
+          <div class="storyboard" id="storyboardGrid"></div>
+
+          <div class="section-title">執行日誌</div>
+          <div class="log-box" id="jobLogs"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>歷史影片作品庫</span>
+          <button class="btn-sm" onclick="loadJobs()">重新整理</button>
+        </h2>
+        <div class="job-list" id="jobList">
+          <div style="color:var(--muted);font-size:13px;">載入中...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <div class="modal-backdrop" id="modalBackdrop" onclick="closeModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="modalTitle">預覽</strong>
+        <button class="btn-sm" onclick="closeModal()">關閉</button>
+      </div>
+      <div id="modalBody" style="margin-top:8px;font-size:13px;color:var(--muted);"></div>
+    </div>
+  </div>
+
+  <script>
+    let VOICES = { edge_tts: [], kittentts: [] };
+    let USER_IMAGES = [];
+    let IMAGE_NARRATIONS = {};
+    let VIDEO_MODE = "topic_script";
+    let currentJobId = null;
+    let pollTimer = null;
+
+    function estimateSpokenSeconds(text) {
+      const t = (text || "").trim();
+      if (!t) return 0;
+      const cjk = (t.match(/[\u4e00-\u9fff\u3040-\u30ff]/g) || []).length;
+      if (cjk > t.length * 0.25) return Math.max(1, Math.round(t.length / 4.0));
+      const words = t.split(/\s+/).filter(Boolean).length;
+      return Math.max(1, Math.round(words / 2.4));
+    }
+
+    function updateVisionSummary() {
+      const sumEl = document.getElementById("visionReadySummary");
+      const banner = document.getElementById("visionConfirmBanner");
+      const startBtn = document.getElementById("btnStartJob");
+      const total = USER_IMAGES.length;
+      let filled = 0;
+      let totalSec = 0;
+      USER_IMAGES.forEach(img => {
+        const txt = (IMAGE_NARRATIONS[img.filename] || "").trim();
+        if (txt) {
+          filled++;
+          totalSec += estimateSpokenSeconds(txt);
+        }
+      });
+      if (sumEl) {
+        sumEl.textContent = total
+          ? `已完成台詞 ${filled}/${total} 張${totalSec ? " · 預估總長約 " + formatDuration(totalSec) : ""}`
+          : "請先上傳圖片";
+      }
+      if (VIDEO_MODE === "image_narration") {
+        if (total > 0 && filled === total) {
+          banner.style.display = "block";
+          banner.innerHTML = `✅ <strong>全部 ${total} 張圖片解說台詞已就緒（預估總長約 ${formatDuration(totalSec)}）！</strong><br/>請直接在下方各張文字框修改台詞，或按單張「🔄 重寫這張」；確認無誤後，按最下方綠色按鈕即可生成語音與影片。`;
+          startBtn.className = "btn-confirm";
+          startBtn.textContent = "✅ 第 2 步：確認以上台詞，開始生成語音與影片";
+        } else {
+          banner.style.display = "none";
+          startBtn.className = "btn-primary";
+          startBtn.textContent = "🎬 第 2 步：確認台詞並生成語音與影片";
+        }
+      } else {
+        startBtn.className = "btn-primary";
+        startBtn.textContent = "🚀 開始製作影片";
+      }
+    }
+
+    function setVideoMode(mode) {
+      VIDEO_MODE = mode;
+      document.getElementById("tab_topic_script").className = "mode-tab" + (mode === "topic_script" ? " active" : "");
+      document.getElementById("tab_image_narration").className = "mode-tab" + (mode === "image_narration" ? " active" : "");
+      document.getElementById("mode_topic_script").style.display = mode === "topic_script" ? "block" : "none";
+      document.getElementById("mode_image_narration").style.display = mode === "image_narration" ? "block" : "none";
+      renderUserImages();
+      updateVisionSummary();
+    }
+
+    function onVisionProviderChange() {
+      const vp = document.getElementById("vision_provider").value;
+      document.getElementById("vision_ollama_box").style.display = vp === "ollama" ? "block" : "none";
+      document.getElementById("vision_gemini_box").style.display = vp === "gemini" ? "block" : "none";
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "var(--red)" : "var(--accent)";
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.style.display = "none", 4500);
+    }
+
+    function openModal(title, html) {
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalBody").innerHTML = html;
+      document.getElementById("modalBackdrop").style.display = "flex";
+    }
+    function closeModal() {
+      document.getElementById("modalBackdrop").style.display = "none";
+    }
+
+    function applyDurationPreset(mins, sentences, imgs) {
+      document.getElementById("target_duration_minutes").value = mins;
+      document.getElementById("script_sentence_length").value = sentences;
+      document.getElementById("image_count").value = imgs;
+      if (mins >= 5) {
+        // Long-form videos are commonly 16:9 widescreen, keep user free to switch back
+        document.getElementById("aspect_ratio").value = "16:9";
+      } else {
+        document.getElementById("aspect_ratio").value = "9:16";
+      }
+      updatePacingHint();
+      showToast(mins > 0 ? `已套用 ${mins} 分鐘長片預設（${imgs} 張分鏡）` : "已套用短片預設");
+    }
+
+    function updatePacingHint() {
+      const mins = Number(document.getElementById("target_duration_minutes").value) || 0;
+      const imgs = Math.max(1, Number(document.getElementById("image_count").value) || 5);
+      const el = document.getElementById("pacingHint");
+      if (mins > 0) {
+        const secPerImg = Math.round((mins * 60) / imgs);
+        const modeTip = mins >= 3 ? "（自動啟用章節分段撰寫 + 分批分鏡 + NVENC 硬體加速編碼）" : "";
+        el.textContent = `⏱️ 目標約 ${mins} 分鐘 · ${imgs} 張圖 ≈ 每張停留 ${secPerImg} 秒 ${modeTip}`;
+      } else {
+        el.textContent = "⏱️ 依「腳本句數」自動決定影片長度（若要製作 1–60 分鐘長片，請填寫上方「目標影片長度」或點選快捷預設）。";
+      }
+    }
+
+    function formatDuration(sec) {
+      if (!sec && sec !== 0) return "";
+      const s = Math.round(Number(sec));
+      if (s < 60) return `${Number(sec).toFixed(1)}s`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}m ${r}s`;
+    }
+
+    function onImageProviderChange() {
+      const mode = document.getElementById("image_provider").value;
+      const panels = ["comfyui", "upload", "free_stock", "pexels", "pixabay", "nanobanana2"];
+      panels.forEach(p => {
+        const el = document.getElementById("panel_" + p);
+        if (el) el.style.display = (p === mode) ? "block" : "none";
+      });
+      document.getElementById("imageCountField").style.opacity = mode === "upload" ? "0.45" : "1";
+    }
+
+    function renderUserImages() {
+      document.getElementById("uploadCount").textContent = USER_IMAGES.length;
+      const vCount = document.getElementById("visionUploadCount");
+      if (vCount) vCount.textContent = USER_IMAGES.length;
+
+      const grid = document.getElementById("uploadGrid");
+      grid.innerHTML = "";
+      USER_IMAGES.forEach((img, idx) => {
+        const card = document.createElement("div");
+        card.className = "upload-thumb";
+        card.innerHTML = `
+          <span class="idx-tag">#${idx + 1}</span>
+          <img src="${img.url}" alt="${img.filename}" />
+          <div class="controls">
+            <button type="button" title="前移" onclick="moveUserImage(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>◀</button>
+            <button type="button" title="後移" onclick="moveUserImage(${idx}, 1)" ${idx === USER_IMAGES.length - 1 ? "disabled" : ""}>▶</button>
+            <button type="button" class="btn-danger" title="刪除" onclick="deleteUserImage('${img.filename}')">×</button>
+          </div>
+        `;
+        card.querySelector("img").onclick = () => openModal(`自備圖片 #${idx + 1}`, `<div>${img.filename}</div><img src="${img.url}" />`);
+        grid.appendChild(card);
+      });
+
+      const vList = document.getElementById("visionSlideList");
+      if (vList) {
+        vList.innerHTML = "";
+        USER_IMAGES.forEach((img, idx) => {
+          const row = document.createElement("div");
+          const curTxt = IMAGE_NARRATIONS[img.filename] || "";
+          row.className = "vision-slide-row" + (curTxt.trim() ? " ready" : "");
+          const est = estimateSpokenSeconds(curTxt);
+          const statTxt = curTxt.trim() ? `${curTxt.trim().length} 字 · 約 ${est} 秒` : "尚未產生台詞";
+          row.innerHTML = `
+            <div>
+              <img src="${img.url}" alt="${img.filename}" />
+              <div style="display:flex;gap:3px;margin-top:4px;">
+                <button type="button" class="btn-sm" style="padding:2px 5px;flex:1;" onclick="moveUserImage(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>▲</button>
+                <button type="button" class="btn-sm" style="padding:2px 5px;flex:1;" onclick="moveUserImage(${idx}, 1)" ${idx === USER_IMAGES.length - 1 ? "disabled" : ""}>▼</button>
+                <button type="button" class="btn-sm btn-danger" style="padding:2px 5px;" onclick="deleteUserImage('${img.filename}')">×</button>
+              </div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                <span style="font-size:11px;color:var(--accent-2);font-weight:600;">圖片 #${idx + 1} · <span class="slide-stat" style="color:var(--muted);">${statTxt}</span></span>
+                <button type="button" class="btn-sm" style="padding:2px 8px;font-size:11px;" onclick="reanalyzeSingleSlide(${idx}, this)">🔄 重寫這張</button>
+              </div>
+              <textarea placeholder="請按上方「第 1 步：AI 讀圖並撰寫逐圖解說台詞」，或直接在此手寫／修改這張圖的旁白台詞..."></textarea>
+            </div>
+          `;
+          const ta = row.querySelector("textarea");
+          const statSpan = row.querySelector(".slide-stat");
+          ta.value = curTxt;
+          ta.addEventListener("input", () => {
+            IMAGE_NARRATIONS[img.filename] = ta.value;
+            const t = ta.value.trim();
+            row.className = "vision-slide-row" + (t ? " ready" : "");
+            statSpan.textContent = t ? `${t.length} 字 · 約 ${estimateSpokenSeconds(t)} 秒` : "尚未產生台詞";
+            updateVisionSummary();
+          });
+          row.querySelector("img").onclick = () => openModal(`圖片 #${idx + 1}`, `<div>${img.filename}</div><img src="${img.url}" />`);
+          vList.appendChild(row);
+        });
+      }
+      updateVisionSummary();
+    }
+
+    function moveUserImage(idx, delta) {
+      const ni = idx + delta;
+      if (ni < 0 || ni >= USER_IMAGES.length) return;
+      const tmp = USER_IMAGES[idx];
+      USER_IMAGES[idx] = USER_IMAGES[ni];
+      USER_IMAGES[ni] = tmp;
+      renderUserImages();
+    }
+
+    async function uploadUserImages(fileList) {
+      if (!fileList || !fileList.length) return;
+      const fd = new FormData();
+      Array.from(fileList).forEach(f => fd.append("files", f));
+      try {
+        const res = await fetch("/api/images/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "上傳失敗");
+        // Append newly uploaded in order while keeping existing order
+        const existingNames = new Set(USER_IMAGES.map(x => x.filename));
+        (data.uploaded || []).forEach(u => {
+          if (!existingNames.has(u.filename)) USER_IMAGES.push(u);
+        });
+        renderUserImages();
+        showToast(`已成功上傳 ${(data.uploaded || []).length} 張圖片！`);
+      } catch (e) {
+        showToast("圖片上傳失敗：" + e.message, true);
+      } finally {
+        document.getElementById("userImagesInput").value = "";
+      }
+    }
+
+    async function deleteUserImage(filename) {
+      await fetch(`/api/images/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      USER_IMAGES = USER_IMAGES.filter(x => x.filename !== filename);
+      renderUserImages();
+    }
+
+    async function clearUserImages() {
+      if (!USER_IMAGES.length) return;
+      if (!confirm("確定清空全部已上傳的自備圖片嗎？")) return;
+      await fetch("/api/images", { method: "DELETE" });
+      USER_IMAGES = [];
+      renderUserImages();
+      showToast("已清空所有自備圖片");
+    }
+
+    // Drag & Drop handlers for both upload dropzones
+    ["imageDropzone", "visionDropzone"].forEach(id => {
+      const dz = document.getElementById(id);
+      if (!dz) return;
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("dragover"); }));
+      ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("dragover"); }));
+      dz.addEventListener("drop", e => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          uploadUserImages(e.dataTransfer.files);
+        }
+      });
+    });
+
+    function populateVoices(selectedVoice) {
+      const provider = document.getElementById("tts_provider").value;
+      const sel = document.getElementById("tts_voice");
+      const list = VOICES[provider] || [];
+      sel.innerHTML = "";
+      list.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = v.label;
+        sel.appendChild(opt);
+      });
+      if (selectedVoice && list.some(v => v.id === selectedVoice)) {
+        sel.value = selectedVoice;
+      }
+    }
+
+    function onPresetChange() {
+      const preset = document.getElementById("comfyui_preset").value;
+      document.getElementById("customWorkflowBox").style.display = preset === "custom" ? "block" : "none";
+      if (preset === "qwen_image_2_1") {
+        document.getElementById("comfyui_steps").value = 8;
+        document.getElementById("comfyui_cfg").value = 1.0;
+      } else if (preset === "sd15") {
+        document.getElementById("comfyui_steps").value = 20;
+        document.getElementById("comfyui_cfg").value = 7.0;
+      }
+    }
+
+    async function loadWorkflowTemplate(name) {
+      const res = await fetch(`/api/presets/workflow/${name}`);
+      const data = await res.json();
+      document.getElementById("comfyui_custom_workflow").value = JSON.stringify(data.workflow, null, 2);
+      showToast("已匯入 Qwen-Image 2.1 Workflow 範本");
+    }
+
+    async function refreshStatus() {
+      const host = window.location.hostname;
+      document.getElementById("openComfyLink").href = `http://${host}:8188`;
+      document.getElementById("openWebuiLink").href = `http://${host}:12000`;
+      document.getElementById("openLocmodelLink").href = `http://${host}:6080`;
+
+      try {
+        const oUrl = encodeURIComponent(document.getElementById("ollama_base_url").value.trim());
+        const cUrl = encodeURIComponent(document.getElementById("comfyui_base_url").value.trim());
+        const res = await fetch(`/api/status?ollama_url=${oUrl}&comfy_url=${cUrl}`);
+        const data = await res.json();
+
+        const oDot = document.getElementById("ollamaDot");
+        const oTxt = document.getElementById("ollamaText");
+        if (data.ollama.ok) {
+          oDot.className = "dot ok";
+          oTxt.textContent = `Ollama 正常 (${data.ollama.count} 模型)`;
+        } else {
+          oDot.className = "dot err";
+          oTxt.textContent = `Ollama 離線`;
+        }
+
+        const cDot = document.getElementById("comfyDot");
+        const cTxt = document.getElementById("comfyText");
+        if (data.comfyui.ok) {
+          cDot.className = "dot ok";
+          cTxt.textContent = `ComfyUI 正常 (${data.comfyui.vram_free_gb}/${data.comfyui.vram_total_gb} GB VRAM)`;
+        } else {
+          cDot.className = "dot err";
+          cTxt.textContent = `ComfyUI 離線`;
+        }
+
+        const mSel = document.getElementById("ollama_model");
+        const prevModel = mSel.value || data.config.ollama_model;
+        mSel.innerHTML = "";
+        (data.ollama.models || []).forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          mSel.appendChild(opt);
+        });
+        if (prevModel && (data.ollama.models || []).includes(prevModel)) {
+          mSel.value = prevModel;
+        }
+
+        // Populate Vision Ollama models (prioritize vision-capable models like gemma4:31b, qwen3.6:35b)
+        const vSel = document.getElementById("vision_ollama_model");
+        const prevVModel = vSel.value || (data.config && data.config.vision_ollama_model);
+        const vModels = (data.vision_ollama_models && data.vision_ollama_models.length) ? data.vision_ollama_models : (data.ollama.models || []);
+        vSel.innerHTML = "";
+        vModels.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m + ((data.vision_ollama_models || []).includes(m) ? " (👁️ 視覺支援)" : "");
+          vSel.appendChild(opt);
+        });
+        if (prevVModel && vModels.includes(prevVModel)) {
+          vSel.value = prevVModel;
+        }
+
+        if (!window._configLoaded && data.config) {
+          window._configLoaded = true;
+          const cfg = data.config;
+          if (cfg.ollama_base_url) document.getElementById("ollama_base_url").value = cfg.ollama_base_url;
+          if (cfg.image_provider) document.getElementById("image_provider").value = cfg.image_provider;
+          if (cfg.comfyui_base_url) document.getElementById("comfyui_base_url").value = cfg.comfyui_base_url;
+          if (cfg.comfyui_preset) document.getElementById("comfyui_preset").value = cfg.comfyui_preset;
+          if (cfg.comfyui_steps) document.getElementById("comfyui_steps").value = cfg.comfyui_steps;
+          if (cfg.comfyui_cfg !== undefined) document.getElementById("comfyui_cfg").value = cfg.comfyui_cfg;
+          if (cfg.comfyui_negative_prompt) document.getElementById("comfyui_negative_prompt").value = cfg.comfyui_negative_prompt;
+          if (cfg.comfyui_custom_workflow) document.getElementById("comfyui_custom_workflow").value = cfg.comfyui_custom_workflow;
+          if (cfg.nanobanana2_api_base_url) document.getElementById("nanobanana2_api_base_url").value = cfg.nanobanana2_api_base_url;
+          if (cfg.nanobanana2_api_key) document.getElementById("nanobanana2_api_key").value = cfg.nanobanana2_api_key;
+          if (cfg.nanobanana2_model) document.getElementById("nanobanana2_model").value = cfg.nanobanana2_model;
+          if (cfg.pexels_api_key) document.getElementById("pexels_api_key").value = cfg.pexels_api_key;
+          if (cfg.pixabay_api_key) document.getElementById("pixabay_api_key").value = cfg.pixabay_api_key;
+          if (cfg.gemini_api_key) document.getElementById("gemini_api_key").value = cfg.gemini_api_key;
+          if (cfg.vision_provider) document.getElementById("vision_provider").value = cfg.vision_provider;
+          if (cfg.gemini_vision_model) document.getElementById("gemini_vision_model").value = cfg.gemini_vision_model;
+          if (cfg.vision_style) document.getElementById("vision_style").value = cfg.vision_style;
+          if (cfg.vision_seconds_per_image) document.getElementById("vision_seconds_per_image").value = cfg.vision_seconds_per_image;
+          onVisionProviderChange();
+          if (cfg.aspect_ratio) document.getElementById("aspect_ratio").value = cfg.aspect_ratio;
+          if (cfg.image_fit_mode) document.getElementById("image_fit_mode").value = cfg.image_fit_mode;
+          if (cfg.target_duration_minutes !== undefined) document.getElementById("target_duration_minutes").value = cfg.target_duration_minutes;
+          if (cfg.image_count) document.getElementById("image_count").value = cfg.image_count;
+          if (cfg.script_sentence_length) document.getElementById("script_sentence_length").value = cfg.script_sentence_length;
+          updatePacingHint();
+          if (cfg.tts_provider) document.getElementById("tts_provider").value = cfg.tts_provider;
+          if (cfg.bgm_volume !== undefined) document.getElementById("bgm_volume").value = cfg.bgm_volume;
+          document.getElementById("enable_subtitles").checked = cfg.enable_subtitles !== false;
+          document.getElementById("enable_ken_burns").checked = cfg.enable_ken_burns !== false;
+          onPresetChange();
+          onImageProviderChange();
+
+          USER_IMAGES = data.user_images || [];
+          renderUserImages();
+        }
+
+        VOICES = data.voices || VOICES;
+        populateVoices(document.getElementById("tts_voice").value || (data.config && data.config.tts_voice));
+
+        const bgmSel = document.getElementById("bgm_filename");
+        const curBgm = bgmSel.value;
+        bgmSel.innerHTML = '<option value="">不使用背景音樂</option>';
+        (data.bgm_files || []).forEach(f => {
+          const opt = document.createElement("option");
+          opt.value = f;
+          opt.textContent = f;
+          bgmSel.appendChild(opt);
+        });
+        if (curBgm) bgmSel.value = curBgm;
+      } catch (e) {
+        showToast("取得系統狀態失敗：" + e.message, true);
+      }
+    }
+
+    function collectPayload() {
+      const narrList = USER_IMAGES.map(x => ({
+        filename: x.filename,
+        narration: (IMAGE_NARRATIONS[x.filename] || "").trim(),
+      }));
+      return {
+        video_mode: VIDEO_MODE,
+        topic: VIDEO_MODE === "image_narration"
+          ? document.getElementById("vision_topic").value.trim()
+          : document.getElementById("topic").value.trim(),
+        niche: document.getElementById("niche").value.trim(),
+        custom_script: document.getElementById("custom_script").value.trim(),
+        language: document.getElementById("language").value,
+        target_duration_minutes: Math.min(60, Math.max(0, Number(document.getElementById("target_duration_minutes").value) || 0)),
+        script_sentence_length: Math.min(500, Math.max(2, Number(document.getElementById("script_sentence_length").value) || 5)),
+        image_count: Math.min(360, Math.max(1, Number(document.getElementById("image_count").value) || 5)),
+        visual_style: document.getElementById("visual_style").value.trim(),
+        ollama_base_url: document.getElementById("ollama_base_url").value.trim(),
+        ollama_model: document.getElementById("ollama_model").value,
+        vision_provider: document.getElementById("vision_provider").value,
+        vision_ollama_model: document.getElementById("vision_ollama_model").value,
+        gemini_api_key: document.getElementById("gemini_api_key").value.trim(),
+        gemini_vision_model: document.getElementById("gemini_vision_model").value,
+        vision_style: document.getElementById("vision_style").value,
+        vision_seconds_per_image: Math.min(180, Math.max(5, Number(document.getElementById("vision_seconds_per_image").value) || 15)),
+        vision_instruction: document.getElementById("vision_instruction").value.trim(),
+        image_narrations: narrList,
+        image_provider: document.getElementById("image_provider").value,
+        uploaded_images: USER_IMAGES.map(x => x.filename),
+        comfyui_base_url: document.getElementById("comfyui_base_url").value.trim(),
+        comfyui_preset: document.getElementById("comfyui_preset").value,
+        comfyui_steps: Number(document.getElementById("comfyui_steps").value) || 8,
+        comfyui_cfg: Number(document.getElementById("comfyui_cfg").value),
+        comfyui_negative_prompt: document.getElementById("comfyui_negative_prompt").value.trim(),
+        comfyui_custom_workflow: document.getElementById("comfyui_custom_workflow").value,
+        nanobanana2_api_base_url: document.getElementById("nanobanana2_api_base_url").value.trim(),
+        nanobanana2_api_key: document.getElementById("nanobanana2_api_key").value.trim(),
+        nanobanana2_model: document.getElementById("nanobanana2_model").value.trim(),
+        pexels_api_key: document.getElementById("pexels_api_key").value.trim(),
+        pixabay_api_key: document.getElementById("pixabay_api_key").value.trim(),
+        aspect_ratio: document.getElementById("aspect_ratio").value,
+        image_fit_mode: document.getElementById("image_fit_mode").value,
+        tts_provider: document.getElementById("tts_provider").value,
+        tts_voice: document.getElementById("tts_voice").value,
+        enable_subtitles: document.getElementById("enable_subtitles").checked,
+        stt_mode: document.getElementById("stt_mode").value,
+        enable_ken_burns: document.getElementById("enable_ken_burns").checked,
+        bgm_filename: document.getElementById("bgm_filename").value,
+        bgm_volume: Number(document.getElementById("bgm_volume").value),
+      };
+    }
+
+    async function saveSettings() {
+      try {
+        const res = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(collectPayload()),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        showToast("已將目前設定（含圖片來源與 API Key）儲存至 config.json");
+      } catch (e) {
+        showToast("儲存失敗：" + e.message, true);
+      }
+    }
+
+    async function testVision() {
+      const p = collectPayload();
+      showToast(`正在測試視覺模型 [${p.vision_provider === "gemini" ? p.gemini_vision_model : p.vision_ollama_model}]...`);
+      try {
+        const res = await fetch("/api/test/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vision_provider: p.vision_provider,
+            vision_ollama_model: p.vision_ollama_model,
+            ollama_base_url: p.ollama_base_url,
+            gemini_api_key: p.gemini_api_key,
+            gemini_vision_model: p.gemini_vision_model,
+            nanobanana2_api_base_url: p.nanobanana2_api_base_url,
+            sample_image: USER_IMAGES.length ? USER_IMAGES[0].filename : null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "視覺測試失敗");
+        openModal(`視覺模型測試成功 (${data.elapsed_sec}s)`, `<p style="color:var(--text);line-height:1.6;">${data.reply}</p>`);
+      } catch (e) {
+        showToast("視覺測試失敗：" + e.message, true);
+      }
+    }
+
+    async function reanalyzeSingleSlide(idx, btnEl) {
+      const img = USER_IMAGES[idx];
+      if (!img) return;
+      const orig = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = "分析中...";
+      try {
+        const p = collectPayload();
+        const prevTxt = idx > 0 ? (IMAGE_NARRATIONS[USER_IMAGES[idx - 1].filename] || "") : "";
+        const res = await fetch("/api/analyze-images/single", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: img.filename,
+            index: idx,
+            total: USER_IMAGES.length,
+            prev_narration: prevTxt,
+            topic: p.topic,
+            language: p.language,
+            vision_style: p.vision_style,
+            vision_instruction: p.vision_instruction,
+            vision_seconds_per_image: p.vision_seconds_per_image,
+            vision_provider: p.vision_provider,
+            vision_ollama_model: p.vision_ollama_model,
+            ollama_base_url: p.ollama_base_url,
+            gemini_api_key: p.gemini_api_key,
+            gemini_vision_model: p.gemini_vision_model,
+            nanobanana2_api_base_url: p.nanobanana2_api_base_url,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "重新分析失敗");
+        IMAGE_NARRATIONS[img.filename] = data.narration || "";
+        renderUserImages();
+        showToast(`圖片 #${idx + 1} 台詞已重新產生（${data.elapsed_sec}s），可繼續修改！`);
+      } catch (e) {
+        showToast("重新分析失敗：" + e.message, true);
+        btnEl.disabled = false;
+        btnEl.textContent = orig;
+      }
+    }
+
+    async function analyzeImagesPreview() {
+      if (!USER_IMAGES.length) {
+        showToast("請先上傳至少一張圖片再分析！", true);
+        return;
+      }
+      const btn = document.getElementById("btnAnalyzePreview");
+      const pBox = document.getElementById("analyzeProgressBox");
+      const pTxt = document.getElementById("analyzeProgressText");
+      const pPct = document.getElementById("analyzeProgressPct");
+      const pBar = document.getElementById("analyzeProgressBar");
+
+      btn.disabled = true;
+      btn.textContent = `👁️ AI 正在讀圖撰寫台詞中...`;
+      pBox.style.display = "block";
+      pTxt.textContent = `準備分析共 ${USER_IMAGES.length} 張圖片...`;
+      pPct.textContent = "5%";
+      pBar.style.width = "5%";
+
+      try {
+        const p = collectPayload();
+        const res = await fetch("/api/analyze-images/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uploaded_images: p.uploaded_images,
+            topic: p.topic,
+            language: p.language,
+            vision_style: p.vision_style,
+            vision_instruction: p.vision_instruction,
+            vision_seconds_per_image: p.vision_seconds_per_image,
+            vision_provider: p.vision_provider,
+            vision_ollama_model: p.vision_ollama_model,
+            ollama_base_url: p.ollama_base_url,
+            gemini_api_key: p.gemini_api_key,
+            gemini_vision_model: p.gemini_vision_model,
+            nanobanana2_api_base_url: p.nanobanana2_api_base_url,
+          }),
+        });
+        const startData = await res.json();
+        if (!res.ok) throw new Error(startData.detail || "啟動分析失敗");
+
+        const taskId = startData.task_id;
+        let lastDone = 0;
+        while (true) {
+          await new Promise(r => setTimeout(r, 1500));
+          const poll = await fetch(`/api/analyze-images/${taskId}`);
+          const st = await poll.json();
+          const pct = Math.max(5, Math.round((st.done / Math.max(1, st.total)) * 100));
+          pBar.style.width = pct + "%";
+          pPct.textContent = pct + "%";
+          pTxt.textContent = `已完成 ${st.done}/${st.total} 張圖片解說（${st.elapsed_sec}s）...`;
+
+          if ((st.items || []).length > lastDone) {
+            lastDone = st.items.length;
+            st.items.forEach(it => { IMAGE_NARRATIONS[it.filename] = it.narration || ""; });
+            renderUserImages();
+          }
+          if (st.status === "completed") {
+            showToast(`✅ 全部 ${st.total} 張圖片解說台詞已寫好（${st.elapsed_sec}s）！請修改確認後按「第 2 步」生成語音與影片。`);
+            break;
+          }
+          if (st.status === "failed") {
+            throw new Error(st.error || "圖片分析失敗");
+          }
+        }
+      } catch (e) {
+        showToast("圖片分析失敗：" + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "👁️ 第 1 步：AI 讀圖並撰寫逐圖解說台詞";
+        setTimeout(() => { pBox.style.display = "none"; }, 2500);
+      }
+    }
+
+    async function testOllama() {
+      const btn = document.getElementById("btnTestOllama");
+      btn.disabled = true; btn.textContent = "測試中...";
+      try {
+        const p = collectPayload();
+        const res = await fetch("/api/test/ollama", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ollama_base_url: p.ollama_base_url, ollama_model: p.ollama_model }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "測試失敗");
+        openModal(`Ollama 測試成功 (${data.elapsed_sec}s)`, `<p style="color:var(--text)">${data.reply}</p>`);
+      } catch (e) {
+        showToast("Ollama 測試失敗：" + e.message, true);
+      } finally {
+        btn.disabled = false; btn.textContent = "測試 Ollama 連線";
+      }
+    }
+
+    async function testImageSource() {
+      const p = collectPayload();
+      const mode = p.image_provider;
+      let prompt = "A futuristic glowing AI data center in Taipei at sunset, cinematic 8k photography, vibrant neon reflections";
+      if (mode === "free_stock") prompt = document.getElementById("test_free_stock_q").value.trim() || "futuristic technology";
+      if (mode === "pexels") prompt = document.getElementById("test_pexels_q").value.trim() || "modern city night";
+      if (mode === "pixabay") prompt = document.getElementById("test_pixabay_q").value.trim() || "nature mountain";
+
+      showToast(`正在測試 ${mode} 取得圖片，請稍候...`);
+      try {
+        const res = await fetch("/api/test/image-source", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...p, prompt }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "測試失敗");
+        openModal(
+          `圖片來源測試成功 [${mode}] (${data.elapsed_sec}s)`,
+          `<div>查詢/提示：${prompt} · 比例 ${p.aspect_ratio}</div><img src="${data.image_url}" alt="test" />`
+        );
+      } catch (e) {
+        showToast(`測試失敗：${e.message}`, true);
+      }
+    }
+
+    async function previewScript() {
+      const btn = document.getElementById("btnPreviewScript");
+      btn.disabled = true; btn.textContent = "Ollama 生成中...";
+      try {
+        const p = collectPayload();
+        const res = await fetch("/api/preview-script", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: p.topic,
+            niche: p.niche,
+            language: p.language,
+            target_duration_minutes: p.target_duration_minutes,
+            script_sentence_length: p.script_sentence_length,
+            ollama_base_url: p.ollama_base_url,
+            ollama_model: p.ollama_model,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "生成失敗");
+        if (data.topic) document.getElementById("topic").value = data.topic;
+        document.getElementById("custom_script").value = data.script || "";
+        showToast("已由 Ollama 產生腳本草稿，可直接微調後再生成影片！");
+      } catch (e) {
+        showToast("腳本生成失敗：" + e.message, true);
+      } finally {
+        btn.disabled = false; btn.textContent = "用 Ollama 生成腳本草稿";
+      }
+    }
+
+    async function uploadBgm() {
+      const inp = document.getElementById("bgmUploadInput");
+      if (!inp.files.length) return;
+      const fd = new FormData();
+      fd.append("file", inp.files[0]);
+      try {
+        const res = await fetch("/api/bgm/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "上傳失敗");
+        await refreshStatus();
+        document.getElementById("bgm_filename").value = data.filename;
+        showToast(`已上傳背景音樂：${data.filename}`);
+      } catch (e) {
+        showToast("上傳失敗：" + e.message, true);
+      } finally {
+        inp.value = "";
+      }
+    }
+
+    async function startJob() {
+      const payload = collectPayload();
+      if (VIDEO_MODE === "image_narration") {
+        if (!USER_IMAGES.length) {
+          showToast("請先上傳至少一張圖片！", true);
+          return;
+        }
+        const missing = USER_IMAGES.filter(img => !(IMAGE_NARRATIONS[img.filename] || "").trim()).length;
+        if (missing > 0) {
+          const doAnalyzeFirst = confirm(
+            `目前尚有 ${missing} 張圖片尚未產生解說台詞。\n\n按「確定」：先執行「第 1 步」讓 AI 讀圖寫完台詞，給您修改確認後再生語音與影片。\n按「取消」：直接略過人工審閱，自動分析並直接合成影片。`
+          );
+          if (doAnalyzeFirst) {
+            analyzeImagesPreview();
+            return;
+          }
+        }
+      }
+
+      const btn = document.getElementById("btnStartJob");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "建立任務失敗");
+        currentJobId = data.job_id;
+        showToast(`影片任務已啟動：${currentJobId}`);
+        startPolling(currentJobId);
+        loadJobs();
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderJob(job) {
+      document.getElementById("activeJobEmpty").style.display = "none";
+      document.getElementById("activeJobBody").style.display = "block";
+
+      const badge = document.getElementById("jobBadge");
+      const statusMap = { queued: "排隊中", running: "製作中", completed: "已完成", failed: "失敗", cancelled: "已取消" };
+      badge.textContent = statusMap[job.status] || job.status;
+      badge.className = "badge " + (job.status === "cancelled" ? "failed" : (job.status || ""));
+      document.getElementById("btnCancelJob").style.display = (job.status === "running" || job.status === "queued") ? "inline-flex" : "none";
+
+      document.getElementById("jobTitleText").textContent = job.title || job.topic || job.job_id;
+      document.getElementById("jobProgressPct").textContent = (job.progress || 0) + "%";
+      document.getElementById("jobProgressBar").style.width = (job.progress || 0) + "%";
+
+      document.getElementById("jobScriptBox").textContent = job.script || "（等待 Ollama 生成腳本...）";
+      document.getElementById("jobDescBox").textContent = job.description ? ("影片簡介：" + job.description) : "";
+
+      const grid = document.getElementById("storyboardGrid");
+      const imgs = job.images || [];
+      const prompts = job.image_prompts || [];
+      document.getElementById("sceneCount").textContent = `${imgs.length}/${prompts.length || imgs.length}`;
+      grid.innerHTML = "";
+      imgs.forEach((url, i) => {
+        const card = document.createElement("div");
+        card.className = "scene-card";
+        const p = prompts[i] || "";
+        card.innerHTML = `<img src="${url}" alt="scene ${i+1}" /><div class="cap">#${i+1} ${p}</div>`;
+        card.querySelector("img").onclick = () => openModal(`分鏡 #${i+1}`, `<div style="margin-bottom:8px;">${p}</div><img src="${url}" />`);
+        grid.appendChild(card);
+      });
+
+      const logEl = document.getElementById("jobLogs");
+      logEl.textContent = (job.logs || []).join("\n");
+      logEl.scrollTop = logEl.scrollHeight;
+
+      const vWrap = document.getElementById("videoPlayerWrap");
+      if (job.video_url) {
+        vWrap.style.display = "block";
+        const vid = document.getElementById("jobVideo");
+        if (vid.getAttribute("data-src") !== job.video_url) {
+          vid.setAttribute("data-src", job.video_url);
+          vid.src = job.video_url;
+        }
+        const dl = document.getElementById("jobDownloadBtn");
+        dl.href = job.video_url;
+        dl.download = `${job.job_id}.mp4`;
+      } else {
+        vWrap.style.display = "none";
+      }
+    }
+
+    function startPolling(jobId) {
+      clearInterval(pollTimer);
+      async function tick() {
+        try {
+          const res = await fetch(`/api/jobs/${jobId}`);
+          if (!res.ok) return;
+          const job = await res.json();
+          renderJob(job);
+          if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+            clearInterval(pollTimer);
+            loadJobs();
+          }
+        } catch (e) {}
+      }
+      tick();
+      pollTimer = setInterval(tick, 1800);
+    }
+
+    async function cancelCurrentJob() {
+      if (!currentJobId) return;
+      if (!confirm("確定要中途取消目前正在製作的影片任務嗎？")) return;
+      try {
+        const res = await fetch(`/api/jobs/${currentJobId}/cancel`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "取消失敗");
+        showToast("已送出取消指令，將於目前步驟完成後停止。");
+      } catch (e) {
+        showToast("取消失敗：" + e.message, true);
+      }
+    }
+
+    async function loadJobs() {
+      try {
+        const res = await fetch("/api/jobs");
+        const data = await res.json();
+        const list = document.getElementById("jobList");
+        const jobs = data.jobs || [];
+        if (!jobs.length) {
+          list.innerHTML = '<div style="color:var(--muted);font-size:13px;">尚無影片紀錄。</div>';
+          return;
+        }
+        list.innerHTML = "";
+        jobs.forEach(j => {
+          const item = document.createElement("div");
+          item.className = "job-item" + (j.job_id === currentJobId ? " active" : "");
+          const statusMap = { queued: "排隊中", running: "製作中", completed: "已完成", failed: "失敗", cancelled: "已取消" };
+          const srcLabel = j.image_provider_label || j.image_provider || j.comfyui_preset || "";
+          item.innerHTML = `
+            <div class="job-meta">
+              <div class="t">${j.title || j.topic || j.job_id}</div>
+              <div class="sub">${j.created_at || ""} · ${j.ollama_model || ""} · ${srcLabel} · ${j.aspect_ratio || ""}${j.duration ? " · " + formatDuration(j.duration) : ""}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="badge ${j.status || ""}">${statusMap[j.status] || j.status}</span>
+              ${j.video_url ? `<a class="btn-link btn-sm" href="${j.video_url}" download="${j.job_id}.mp4" onclick="event.stopPropagation()">下載</a>` : ""}
+              ${j.status !== "running" ? `<button class="btn-sm btn-danger" onclick="deleteJob(event,'${j.job_id}')">刪除</button>` : ""}
+            </div>
+          `;
+          item.onclick = () => {
+            currentJobId = j.job_id;
+            if (j.status === "running" || j.status === "queued") {
+              startPolling(j.job_id);
+            } else {
+              clearInterval(pollTimer);
+              renderJob(j);
+            }
+            loadJobs();
+          };
+          list.appendChild(item);
+        });
+      } catch (e) {}
+    }
+
+    async function deleteJob(ev, jobId) {
+      ev.stopPropagation();
+      if (!confirm(`確定要刪除任務 ${jobId} 與其檔案嗎？`)) return;
+      await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
+      if (currentJobId === jobId) {
+        currentJobId = null;
+        document.getElementById("activeJobEmpty").style.display = "block";
+        document.getElementById("activeJobBody").style.display = "none";
+      }
+      loadJobs();
+      showToast("已刪除任務");
+    }
+
+    updatePacingHint();
+    refreshStatus();
+    loadJobs();
+  </script>
+</body>
+</html>
