@@ -24,6 +24,9 @@ from config import (
     get_comfyui_custom_workflow,
     get_comfyui_negative_prompt,
     get_comfyui_preset,
+    get_comfyui_prompt_language,
+    get_comfyui_prompt_model,
+    get_comfyui_prompt_mode,
     get_comfyui_steps,
     get_enable_ken_burns,
     get_enable_subtitles,
@@ -506,6 +509,84 @@ def _generate_long_form_script(
     return "\n\n".join(chapter_texts).strip()
 
 
+def _split_script_into_segments(script: str, count: int) -> List[str]:
+    """Splits a narration script cleanly on sentence boundaries into `count` scene-aligned segments."""
+    count = max(1, int(count))
+    clean = re.sub(r"\s+", " ", (script or "").strip())
+    if not clean:
+        return [""] * count
+
+    # Split into natural sentences while preserving punctuation
+    parts = re.split(r"([。！？!?\n]+|(?<!\d)\.(?!\d)\s+)", clean)
+    sentences: List[str] = []
+    buf = ""
+    for p in parts:
+        if not p:
+            continue
+        buf += p
+        if re.match(r"^([。！？!?\n]+|\.\s+)$", p):
+            if buf.strip():
+                sentences.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        sentences.append(buf.strip())
+
+    if len(sentences) >= count:
+        # Distribute sentences proportionally by character length into `count` buckets
+        total_chars = sum(len(s) for s in sentences) or 1
+        target_per_bucket = total_chars / count
+        buckets: List[List[str]] = [[] for _ in range(count)]
+        b_idx = 0
+        acc = 0
+        for i, sent in enumerate(sentences):
+            remaining_sents = len(sentences) - i
+            remaining_buckets = count - b_idx
+            if b_idx < count - 1 and buckets[b_idx] and (acc >= target_per_bucket or remaining_sents <= remaining_buckets - 1):
+                b_idx += 1
+                acc = 0
+            buckets[b_idx].append(sent)
+            acc += len(sent)
+        return [" ".join(b).strip() for b in buckets]
+
+    # Fewer sentences than count: slice evenly by characters around punctuation/spaces
+    segments: List[str] = []
+    step = len(clean) / count
+    for i in range(count):
+        s0 = int(round(i * step))
+        s1 = int(round((i + 1) * step))
+        seg = clean[s0:s1].strip()
+        segments.append(seg or clean[:220])
+    return segments
+
+
+def build_direct_script_prompts(
+    topic: str,
+    script: str,
+    description: str,
+    image_count: int,
+    visual_style: str = "",
+) -> List[str]:
+    """Builds ComfyUI prompts directly from the video description/summary and per-scene narration script."""
+    segments = _split_script_into_segments(script, image_count)
+    style_prefix = f"{visual_style.strip()}, " if (visual_style or "").strip() else ""
+    desc_clean = re.sub(r"\s+", " ", (description or "").strip())[:240]
+    topic_clean = re.sub(r"\s+", " ", (topic or "").strip())[:140]
+
+    prompts: List[str] = []
+    for seg in segments:
+        seg_clean = re.sub(r"\s+", " ", (seg or "").strip())[:320]
+        pieces: List[str] = []
+        if seg_clean:
+            pieces.append(seg_clean)
+        if desc_clean and desc_clean not in seg_clean:
+            pieces.append(f"影片簡介：{desc_clean}")
+        elif topic_clean and topic_clean not in seg_clean:
+            pieces.append(f"主題：{topic_clean}")
+        body = " | ".join(pieces) if pieces else (topic_clean or "high quality cinematic visual scene")
+        prompts.append(f"{style_prefix}{body}".strip())
+    return prompts
+
+
 def _generate_batched_visual_prompts(
     topic: str,
     script: str,
@@ -514,10 +595,28 @@ def _generate_batched_visual_prompts(
     visual_style: str,
     ollama_model: str,
     ollama_url: str,
+    description: str = "",
+    prompt_mode: str = "ollama_generate",
+    prompt_language: str = "en",
+    video_language: str = "繁體中文",
     log_cb: Optional[Callable[[str, int], None]] = None,
     cancel_check: Optional[Callable[[], None]] = None,
 ) -> List[str]:
-    """Generates up to 360 scene prompts/keywords in safe batches of 12 aligned to script slices."""
+    """Generates up to 360 scene prompts/keywords aligned to script segments + video description."""
+    mode = (prompt_mode or "ollama_generate").lower()
+    if not is_stock and mode == "script_direct":
+        if log_cb:
+            log_cb(f"已直接使用「影片簡介 + 對應旁白腳本段落」組成 {image_count} 組生圖提示詞。", 40)
+        return build_direct_script_prompts(
+            topic=topic,
+            script=script,
+            description=description,
+            image_count=image_count,
+            visual_style=visual_style,
+        )
+
+    segments = _split_script_into_segments(script, image_count)
+    desc_clean = re.sub(r"\s+", " ", (description or "").strip())[:600]
     batch_size = 12
     n_batches = max(1, int(math.ceil(image_count / batch_size)))
     all_prompts: List[str] = []
@@ -525,25 +624,27 @@ def _generate_batched_visual_prompts(
     for b in range(n_batches):
         if cancel_check:
             cancel_check()
-        need = min(batch_size, image_count - len(all_prompts))
-        s_start = int((b / n_batches) * len(script))
-        s_end = int(((b + 1) / n_batches) * len(script))
-        script_slice = script[s_start:s_end].strip() or script[:1200]
-        if len(script_slice) > 2500:
-            script_slice = script_slice[:2500]
+        start_idx = len(all_prompts)
+        need = min(batch_size, image_count - start_idx)
+        batch_segs = segments[start_idx : start_idx + need]
+        numbered_segs = "\n".join(
+            f"Scene {i + 1}: {seg[:360]}" for i, seg in enumerate(batch_segs)
+        )
+        desc_block = f"Video Summary / Description: {desc_clean}\n" if desc_clean else ""
 
         if n_batches > 1 and log_cb:
             pct = 36 + int((b / n_batches) * 6)
-            log_cb(f"正在分批規劃分鏡提示詞（第 {b + 1}/{n_batches} 批，共 {need} 張）...", pct)
+            log_cb(f"正在使用 Ollama ({ollama_model}) 分批生成分鏡提示詞（第 {b + 1}/{n_batches} 批，共 {need} 張）...", pct)
 
         if is_stock:
             req = (
-                f"Generate exactly {need} concise English stock-photo search queries (2 to 4 words each) "
-                f"matching this segment of a video.\n"
+                f"Generate exactly {need} concise English stock-photo search queries (2 to 4 words each), "
+                f"one for each numbered narration scene below.\n"
                 f"Video Topic: {topic}\n"
-                f"Script Segment ({b + 1}/{n_batches}): {script_slice}\n"
+                f"{desc_block}"
+                f"Narration Scenes:\n{numbered_segs}\n"
                 f"Requirements:\n"
-                f"- Each query MUST be short, concrete, photography-friendly English keywords.\n"
+                f"- Each query MUST be short, concrete, photography-friendly English keywords matching its corresponding Scene.\n"
                 f"- Make each query distinct.\n"
                 f"- Return ONLY a valid JSON array of {need} strings. No extra text.\n"
             )
@@ -553,26 +654,86 @@ def _generate_batched_visual_prompts(
                 if visual_style
                 else "Use cinematic photography / high-detail film still style with rich lighting."
             )
+            p_lang = (prompt_language or "en").lower()
+            if p_lang == "same":
+                lang_clause = f"Write every visual prompt in {video_language} (clear, vivid scene descriptions suitable for Qwen-Image / diffusion models)."
+            elif p_lang == "bilingual":
+                lang_clause = f"Write rich English visual prompts while keeping key culturally specific terms or subject names in {video_language} if helpful."
+            else:
+                lang_clause = "Write every visual prompt in vivid, concrete English (subject, action, composition, lighting, camera angle, atmosphere)."
+
             req = (
-                f"Generate exactly {need} detailed English AI image generation prompts matching this segment of a video.\n"
+                f"You are an expert AI storyboard & ComfyUI prompt director.\n"
+                f"Generate exactly {need} detailed AI image generation prompts, strictly 1-to-1 matching the {need} numbered narration scenes below.\n"
                 f"Video Topic: {topic}\n"
-                f"Script Segment ({b + 1}/{n_batches}): {script_slice}\n"
+                f"{desc_block}"
+                f"Narration Scenes:\n{numbered_segs}\n"
                 f"Requirements:\n"
+                f"- Each prompt MUST visually depict the exact idea of its corresponding narration scene while staying consistent with the Video Topic and Summary/Description.\n"
                 f"- {style_clause}\n"
-                f"- Vivid, concrete English visual descriptions (subject, composition, lighting, atmosphere). Avoid text/watermarks.\n"
-                f"- Return ONLY a valid JSON array of {need} strings. No extra text.\n"
+                f"- {lang_clause}\n"
+                f"- Avoid embedded text, subtitles, logos, or watermarks in the image.\n"
+                f"- Return ONLY a valid JSON array of {need} strings. No markdown, no numbering outside JSON, no extra text.\n"
             )
 
         raw = generate_text(req, model_name=ollama_model, base_url=ollama_url)
         batch_items = _extract_json_array(raw)
         if not batch_items:
-            fallback_q = "technology futuristic landscape" if is_stock else f"Cinematic high-detail visual scene about {topic}, dramatic lighting, 8k film still"
-            batch_items = [fallback_q] * need
+            if is_stock:
+                batch_items = ["technology futuristic landscape"] * need
+            else:
+                batch_items = build_direct_script_prompts(
+                    topic=topic,
+                    script="\n".join(batch_segs),
+                    description=desc_clean,
+                    image_count=need,
+                    visual_style=visual_style,
+                )
         while len(batch_items) < need:
             batch_items.append(batch_items[-1])
         all_prompts.extend(batch_items[:need])
 
     return all_prompts[:image_count]
+
+
+def preview_visual_prompts(
+    topic: str,
+    script: str,
+    description: str,
+    image_count: int,
+    image_provider: str,
+    prompt_mode: str,
+    visual_style: str,
+    ollama_base_url: str,
+    ollama_model: str,
+    prompt_language: str = "en",
+    video_language: str = "繁體中文",
+) -> Dict[str, Any]:
+    """Generates a preview list of image prompts (or direct script+description prompts) before video creation."""
+    is_stock = (image_provider or "").lower() in STOCK_PROVIDERS
+    clean_script = (script or "").strip()
+    clean_desc = (description or "").strip()
+    clean_topic = (topic or "").strip()
+    if not clean_script and not clean_desc and not clean_topic:
+        raise ValueError("請先填寫影片主題、簡介或旁白腳本，或先點「用 Ollama 生成腳本草稿」。")
+
+    if not clean_script:
+        clean_script = clean_desc or clean_topic
+
+    prompts = _generate_batched_visual_prompts(
+        topic=clean_topic,
+        script=clean_script,
+        image_count=max(1, min(MAX_IMAGE_COUNT, int(image_count or 5))),
+        is_stock=is_stock,
+        visual_style=visual_style,
+        ollama_model=ollama_model,
+        ollama_url=ollama_base_url,
+        description=clean_desc,
+        prompt_mode=prompt_mode,
+        prompt_language=prompt_language,
+        video_language=video_language,
+    )
+    return {"prompts": prompts, "prompt_mode": prompt_mode, "count": len(prompts)}
 
 
 def preview_script_with_ollama(
@@ -605,7 +766,17 @@ def preview_script_with_ollama(
         ollama_model=ollama_model,
         ollama_url=ollama_base_url,
     )
-    return {"topic": subject, "script": script}
+    description = ""
+    try:
+        description = generate_text(
+            f"Write a concise 2-3 sentence video summary/description in {language} for this topic and script:\n"
+            f"Topic: {subject}\nScript: {script[:2000]}\nReturn ONLY the description.",
+            model_name=ollama_model,
+            base_url=ollama_base_url,
+        ).strip()
+    except Exception:
+        description = script[:200]
+    return {"topic": subject, "script": script, "description": description}
 
 
 def run_video_pipeline(
@@ -641,6 +812,11 @@ def run_video_pipeline(
     comfy_cfg = float(params.get("comfyui_cfg") if params.get("comfyui_cfg") is not None else get_comfyui_cfg())
     negative_prompt = params.get("comfyui_negative_prompt") or get_comfyui_negative_prompt()
     custom_workflow = params.get("comfyui_custom_workflow") or get_comfyui_custom_workflow()
+    comfy_prompt_mode = str(params.get("comfyui_prompt_mode") or get_comfyui_prompt_mode() or "ollama_generate").lower()
+    comfy_prompt_model = (params.get("comfyui_prompt_model") or "").strip() or get_comfyui_prompt_model()
+    comfy_prompt_language = str(params.get("comfyui_prompt_language") or get_comfyui_prompt_language() or "en").lower()
+    custom_description = (params.get("custom_description") or "").strip()
+    custom_image_prompts: List[str] = [str(p).strip() for p in (params.get("custom_image_prompts") or []) if str(p).strip()]
     nanobanana2_api_key = (params.get("nanobanana2_api_key") or "").strip() or get_nanobanana2_api_key()
     nanobanana2_api_base_url = (params.get("nanobanana2_api_base_url") or "").strip() or get_nanobanana2_api_base_url()
     nanobanana2_model = (params.get("nanobanana2_model") or "").strip() or get_nanobanana2_model()
@@ -691,7 +867,7 @@ def run_video_pipeline(
         "aspect_ratio": aspect_ratio,
         "script": (params.get("custom_script") or "").strip(),
         "title": "",
-        "description": "",
+        "description": custom_description,
         "image_prompts": [],
         "images": [],
         "video_url": None,
@@ -891,17 +1067,20 @@ def run_video_pipeline(
                     model_name=ollama_model,
                     base_url=ollama_url,
                 ).strip().strip('"')[:100]
-                description = generate_text(
-                    f"Write a concise 2-3 sentence video description in {language} for this script excerpt:\n{state['script'][:2000]}\nReturn ONLY the description.",
-                    model_name=ollama_model,
-                    base_url=ollama_url,
-                ).strip()
+                if custom_description:
+                    description = custom_description
+                else:
+                    description = generate_text(
+                        f"Write a concise 2-3 sentence video description in {language} for this script excerpt:\n{state['script'][:2000]}\nReturn ONLY the description.",
+                        model_name=ollama_model,
+                        base_url=ollama_url,
+                    ).strip()
                 state["title"] = title
                 state["description"] = description
                 emit("metadata", 33, f"標題：{title}")
             else:
                 state["title"] = state["topic"][:100]
-                state["description"] = state["script"][:200]
+                state["description"] = custom_description or state["script"][:200]
 
             check_cancel()
             # 3 & 4. Acquire Images
@@ -919,20 +1098,36 @@ def run_video_pipeline(
                 save_meta()
             else:
                 is_stock = image_provider in STOCK_PROVIDERS
-                emit("prompts", 36, f"使用 Ollama 規劃 {image_count} 組{'圖庫關鍵字' if is_stock else 'AI 分鏡提示詞'}...")
-                prompts = _generate_batched_visual_prompts(
-                    topic=state["topic"],
-                    script=state["script"],
-                    image_count=image_count,
-                    is_stock=is_stock,
-                    visual_style=visual_style,
-                    ollama_model=ollama_model,
-                    ollama_url=ollama_url,
-                    log_cb=lambda m, p: emit("prompts", p, m),
-                    cancel_check=check_cancel,
-                )
+                prompt_llm_model = comfy_prompt_model or ollama_model
+                if custom_image_prompts:
+                    prompts = list(custom_image_prompts[:image_count])
+                    while len(prompts) < image_count:
+                        prompts.append(prompts[-1])
+                    emit("prompts", 42, f"已套用您預先審閱／修改的 {len(prompts)} 組分鏡提示詞。")
+                else:
+                    if is_stock:
+                        emit("prompts", 36, f"使用 Ollama ({prompt_llm_model}) 依旁白與簡介規劃 {image_count} 組圖庫關鍵字...")
+                    elif comfy_prompt_mode == "script_direct":
+                        emit("prompts", 36, f"直接以「影片簡介 + 旁白腳本段落」組合 {image_count} 組 ComfyUI 生圖提示詞...")
+                    else:
+                        emit("prompts", 36, f"請 Ollama ({prompt_llm_model}) 根據「旁白腳本 + 影片簡介」生成 {image_count} 組 ComfyUI 專屬視覺提示詞...")
+                    prompts = _generate_batched_visual_prompts(
+                        topic=state["topic"],
+                        script=state["script"],
+                        image_count=image_count,
+                        is_stock=is_stock,
+                        visual_style=visual_style,
+                        ollama_model=prompt_llm_model,
+                        ollama_url=ollama_url,
+                        description=state["description"],
+                        prompt_mode=comfy_prompt_mode,
+                        prompt_language=comfy_prompt_language,
+                        video_language=language,
+                        log_cb=lambda m, p: emit("prompts", p, m),
+                        cancel_check=check_cancel,
+                    )
+                    emit("prompts", 42, f"完成 {len(prompts)} 組視覺分鏡指示。")
                 state["image_prompts"] = prompts
-                emit("prompts", 42, f"完成 {len(prompts)} 組視覺分鏡指示。")
                 save_meta()
 
                 comfy: Optional[ComfyUIClient] = None

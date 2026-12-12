@@ -49,7 +49,11 @@ from media_providers import (
     fetch_pexels_image,
     fetch_pixabay_image,
 )
-from video_pipeline import preview_script_with_ollama, run_video_pipeline
+from video_pipeline import (
+    preview_script_with_ollama,
+    preview_visual_prompts,
+    run_video_pipeline,
+)
 from vision_analyzer import (
     DEFAULT_GEMINI_VISION_MODELS,
     VISION_STYLE_PRESETS,
@@ -144,18 +148,43 @@ class TestOllamaRequest(BaseModel):
 class TestImageSourceRequest(BaseModel):
     image_provider: str = "comfyui"
     aspect_ratio: str = "9:16"
-    prompt: str = "futuristic neon city technology"
+    prompt: str = ""
+    topic: str = ""
+    custom_script: str = ""
+    custom_description: str = ""
+    visual_style: str = ""
+    language: str = "繁體中文"
+    ollama_base_url: Optional[str] = None
+    ollama_model: Optional[str] = None
     comfyui_base_url: Optional[str] = None
     comfyui_preset: str = "qwen_image_2_1"
     comfyui_steps: int = 8
     comfyui_cfg: float = 1.0
     comfyui_negative_prompt: str = "low quality, blurry, watermark"
     comfyui_custom_workflow: str = ""
+    comfyui_prompt_mode: str = "ollama_generate"
+    comfyui_prompt_model: Optional[str] = None
+    comfyui_prompt_language: str = "en"
     nanobanana2_api_base_url: Optional[str] = None
     nanobanana2_api_key: Optional[str] = None
     nanobanana2_model: Optional[str] = None
     pexels_api_key: Optional[str] = None
     pixabay_api_key: Optional[str] = None
+
+
+class PreviewImagePromptsRequest(BaseModel):
+    topic: str = ""
+    custom_script: str = ""
+    custom_description: str = ""
+    image_count: int = 5
+    image_provider: str = "comfyui"
+    visual_style: str = ""
+    language: str = "繁體中文"
+    ollama_base_url: Optional[str] = None
+    ollama_model: str = ""
+    comfyui_prompt_mode: str = "ollama_generate"
+    comfyui_prompt_model: Optional[str] = None
+    comfyui_prompt_language: str = "en"
 
 
 class PreviewScriptRequest(BaseModel):
@@ -216,6 +245,7 @@ class CreateJobRequest(BaseModel):
     topic: str = ""
     niche: str = ""
     custom_script: str = ""
+    custom_description: str = ""
     language: str = "繁體中文"
     target_duration_minutes: float = 0
     script_sentence_length: int = 5
@@ -239,6 +269,10 @@ class CreateJobRequest(BaseModel):
     comfyui_cfg: float = 1.0
     comfyui_negative_prompt: str = "low quality, blurry, watermark, text, logo, bad anatomy, extra limbs"
     comfyui_custom_workflow: str = ""
+    comfyui_prompt_mode: str = "ollama_generate"
+    comfyui_prompt_model: Optional[str] = None
+    comfyui_prompt_language: str = "en"
+    custom_image_prompts: List[str] = []
     nanobanana2_api_base_url: Optional[str] = None
     nanobanana2_api_key: Optional[str] = None
     nanobanana2_model: Optional[str] = None
@@ -296,6 +330,9 @@ def api_save_config(payload: Dict[str, Any]):
         "comfyui_cfg",
         "comfyui_negative_prompt",
         "comfyui_custom_workflow",
+        "comfyui_prompt_mode",
+        "comfyui_prompt_model",
+        "comfyui_prompt_language",
         "nanobanana2_api_base_url",
         "nanobanana2_api_key",
         "nanobanana2_model",
@@ -381,10 +418,31 @@ def api_test_image_source(req: TestImageSourceRequest):
     t0 = time.time()
     try:
         provider = (req.image_provider or "comfyui").lower()
+        used_prompt = (req.prompt or "").strip()
+        if provider == "comfyui" and not used_prompt:
+            if req.custom_script.strip() or req.custom_description.strip() or req.topic.strip():
+                prompt_model = (req.comfyui_prompt_model or "").strip() or (req.ollama_model or "").strip()
+                res_p = preview_visual_prompts(
+                    topic=req.topic,
+                    script=req.custom_script,
+                    description=req.custom_description,
+                    image_count=1,
+                    image_provider="comfyui",
+                    prompt_mode=req.comfyui_prompt_mode,
+                    visual_style=req.visual_style,
+                    ollama_base_url=req.ollama_base_url or get_ollama_base_url(),
+                    ollama_model=prompt_model,
+                    prompt_language=req.comfyui_prompt_language,
+                    video_language=req.language,
+                )
+                used_prompt = (res_p.get("prompts") or [""])[0]
+        if not used_prompt:
+            used_prompt = "A futuristic glowing AI data center in Taipei at sunset, cinematic 8k photography, vibrant neon reflections"
+
         if provider == "comfyui":
             client = ComfyUIClient(base_url=req.comfyui_base_url or get_comfyui_base_url(), timeout=300)
             img_bytes = client.generate_image(
-                prompt=req.prompt,
+                prompt=used_prompt,
                 preset=req.comfyui_preset,
                 aspect_ratio=req.aspect_ratio,
                 negative_prompt=req.comfyui_negative_prompt,
@@ -394,7 +452,7 @@ def api_test_image_source(req: TestImageSourceRequest):
             )
         elif provider == "nanobanana2":
             img_bytes = fetch_nanobanana2_image(
-                prompt=req.prompt,
+                prompt=used_prompt,
                 api_key=(req.nanobanana2_api_key or "").strip() or get_nanobanana2_api_key(),
                 base_url=(req.nanobanana2_api_base_url or "").strip() or get_nanobanana2_api_base_url(),
                 model=(req.nanobanana2_model or "").strip() or get_nanobanana2_model(),
@@ -402,19 +460,19 @@ def api_test_image_source(req: TestImageSourceRequest):
             )
         elif provider == "pexels":
             img_bytes = fetch_pexels_image(
-                query=req.prompt,
+                query=used_prompt,
                 api_key=(req.pexels_api_key or "").strip() or get_pexels_api_key(),
                 aspect_ratio=req.aspect_ratio,
             )
         elif provider == "pixabay":
             img_bytes = fetch_pixabay_image(
-                query=req.prompt,
+                query=used_prompt,
                 api_key=(req.pixabay_api_key or "").strip() or get_pixabay_api_key(),
                 aspect_ratio=req.aspect_ratio,
             )
         elif provider == "free_stock":
             img_bytes = fetch_free_stock_image(
-                query=req.prompt,
+                query=used_prompt,
                 aspect_ratio=req.aspect_ratio,
             )
         else:
@@ -428,6 +486,7 @@ def api_test_image_source(req: TestImageSourceRequest):
         return {
             "ok": True,
             "provider": provider,
+            "used_prompt": used_prompt,
             "image_url": f"/outputs/_tests/{fname}",
             "elapsed_sec": round(time.time() - t0, 2),
         }
@@ -691,6 +750,29 @@ def api_preview_script(req: PreviewScriptRequest):
             target_duration_minutes=req.target_duration_minutes,
         )
         return {"ok": True, **res}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/preview-image-prompts")
+def api_preview_image_prompts(req: PreviewImagePromptsRequest):
+    t0 = time.time()
+    try:
+        prompt_model = (req.comfyui_prompt_model or "").strip() or (req.ollama_model or "").strip()
+        res = preview_visual_prompts(
+            topic=req.topic,
+            script=req.custom_script,
+            description=req.custom_description,
+            image_count=req.image_count,
+            image_provider=req.image_provider,
+            prompt_mode=req.comfyui_prompt_mode,
+            visual_style=req.visual_style,
+            ollama_base_url=req.ollama_base_url or get_ollama_base_url(),
+            ollama_model=prompt_model,
+            prompt_language=req.comfyui_prompt_language,
+            video_language=req.language,
+        )
+        return {"ok": True, **res, "elapsed_sec": round(time.time() - t0, 2)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

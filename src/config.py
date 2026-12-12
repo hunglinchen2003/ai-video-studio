@@ -99,6 +99,18 @@ def get_comfyui_custom_workflow() -> str:
     return load_config().get("comfyui_custom_workflow", "")
 
 
+def get_comfyui_prompt_mode() -> str:
+    return load_config().get("comfyui_prompt_mode", "ollama_generate")
+
+
+def get_comfyui_prompt_model() -> str:
+    return load_config().get("comfyui_prompt_model", "")
+
+
+def get_comfyui_prompt_language() -> str:
+    return load_config().get("comfyui_prompt_language", "en")
+
+
 def get_pexels_api_key() -> str:
     configured = load_config().get("pexels_api_key", "")
     return configured or os.environ.get("PEXELS_API_KEY", "")

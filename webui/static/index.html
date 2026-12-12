@@ -473,10 +473,14 @@
       <div id="pacingHint" class="hint" style="margin-top:-4px;margin-bottom:10px;"></div>
       <div class="field">
         <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>自訂旁白腳本（選填；或點右側先請 Ollama 產出草稿再編修）</span>
-          <button class="btn-sm" id="btnPreviewScript" onclick="previewScript()">用 Ollama 生成腳本草稿</button>
+          <span>自訂旁白腳本（選填；或點右側先請 Ollama 產出草稿與簡介再編修）</span>
+          <button class="btn-sm" id="btnPreviewScript" onclick="previewScript()">用 Ollama 生成腳本與簡介草稿</button>
         </label>
         <textarea id="custom_script" placeholder="留空時系統會自動請 Ollama 撰寫腳本..."></textarea>
+      </div>
+      <div class="field">
+        <label>影片簡介 / 內容摘要（選填；生成腳本草稿時會自動產生，並提供給 ComfyUI 當生圖提示詞依據）</label>
+        <textarea id="custom_description" style="min-height:56px;" placeholder="留空時製作中會由 Ollama 自動依腳本產生影片簡介..."></textarea>
       </div>
 
       <div class="section-title">2. DGX Spark Ollama 串接</div>
@@ -509,6 +513,29 @@
 
       <!-- Mode A: ComfyUI -->
       <div class="subpanel" id="panel_comfyui">
+        <div class="field">
+          <label>ComfyUI 提示詞來源模式（連動 Ollama 旁白腳本與簡介）</label>
+          <select id="comfyui_prompt_mode" onchange="onComfyPromptModeChange()">
+            <option value="ollama_generate" selected>🤖 另外請 Ollama 依「旁白腳本 + 影片簡介」生成各分鏡專屬提示詞（推薦）</option>
+            <option value="script_direct">📝 直接以「影片簡介 + 對應旁白腳本段落」作為 ComfyUI 生圖提示詞</option>
+          </select>
+        </div>
+        <div class="row" id="comfyPromptOllamaBox">
+          <div>
+            <label>生成提示詞用 Ollama 模型</label>
+            <select id="comfyui_prompt_model">
+              <option value="">跟隨上方主 Ollama 模型</option>
+            </select>
+          </div>
+          <div>
+            <label>提示詞輸出語言</label>
+            <select id="comfyui_prompt_language">
+              <option value="en" selected>英文高細節提示詞（推薦，通用所有模型）</option>
+              <option value="bilingual">中英混合（英文畫面 + 保留關鍵專有名詞）</option>
+              <option value="same">與影片語言相同（繁中，Qwen-Image 2.1 原生支援）</option>
+            </select>
+          </div>
+        </div>
         <div class="field">
           <label>視覺風格提示（選填，將套用到所有 ComfyUI 分鏡）</label>
           <input id="visual_style" type="text" placeholder="例如：cinematic 8k photorealistic, dramatic rim lighting" />
@@ -548,7 +575,17 @@
           </label>
           <textarea id="comfyui_custom_workflow" style="min-height:130px;font-family:monospace;font-size:11px;" placeholder="貼上從 ComfyUI Save (API Format) 匯出的 JSON..."></textarea>
         </div>
-        <button class="btn-sm" id="btnTestComfy" onclick="testImageSource()">測試 ComfyUI 生圖</button>
+        <div class="btn-row" style="margin-top:4px;">
+          <button type="button" class="btn-sm" id="btnPreviewPrompts" onclick="previewImagePrompts()">✨ 預覽／編輯分鏡提示詞</button>
+          <button type="button" class="btn-sm" id="btnTestComfy" onclick="testImageSource()">🎨 測試 ComfyUI 生圖（依目前腳本/簡介）</button>
+        </div>
+        <div id="comfyPromptPreviewBox" style="display:none;margin-top:10px;border-top:1px solid var(--border);padding-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="hint" style="color:var(--accent-2);font-weight:600;">已載入可編修分鏡提示詞（製作時將直接套用下方內容）</span>
+            <button type="button" class="btn-sm btn-danger" onclick="clearCustomPrompts()">清除改為自動生成</button>
+          </div>
+          <div id="comfyPromptList" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;"></div>
+        </div>
       </div>
 
       <!-- Mode B: User Uploaded Images -->
@@ -1021,6 +1058,83 @@
       }
     }
 
+    function onComfyPromptModeChange() {
+      const m = document.getElementById("comfyui_prompt_mode").value;
+      const box = document.getElementById("comfyPromptOllamaBox");
+      if (box) box.style.display = m === "ollama_generate" ? "grid" : "none";
+    }
+
+    function renderCustomPrompts(prompts) {
+      const box = document.getElementById("comfyPromptPreviewBox");
+      const list = document.getElementById("comfyPromptList");
+      if (!prompts || !prompts.length) {
+        box.style.display = "none";
+        list.innerHTML = "";
+        return;
+      }
+      box.style.display = "block";
+      list.innerHTML = "";
+      prompts.forEach((p, idx) => {
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `
+          <div style="font-size:11px;color:var(--muted);margin-bottom:2px;">分鏡 #${idx + 1} 提示詞</div>
+          <textarea class="custom-comfy-prompt" style="min-height:52px;font-size:12px;"></textarea>
+        `;
+        wrap.querySelector("textarea").value = p;
+        list.appendChild(wrap);
+      });
+    }
+
+    function getCustomPrompts() {
+      const box = document.getElementById("comfyPromptPreviewBox");
+      if (!box || box.style.display === "none") return [];
+      return Array.from(document.querySelectorAll(".custom-comfy-prompt"))
+        .map(el => el.value.trim())
+        .filter(Boolean);
+    }
+
+    function clearCustomPrompts() {
+      renderCustomPrompts([]);
+      showToast("已清除自訂分鏡提示詞，製作時將依設定自動產生。");
+    }
+
+    async function previewImagePrompts() {
+      const btn = document.getElementById("btnPreviewPrompts");
+      btn.disabled = true;
+      btn.textContent = "產生提示詞中...";
+      try {
+        const p = collectPayload();
+        const res = await fetch("/api/preview-image-prompts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: p.topic,
+            custom_script: p.custom_script,
+            custom_description: p.custom_description,
+            image_count: p.image_count,
+            image_provider: p.image_provider,
+            visual_style: p.visual_style,
+            language: p.language,
+            ollama_base_url: p.ollama_base_url,
+            ollama_model: p.ollama_model,
+            comfyui_prompt_mode: p.comfyui_prompt_mode,
+            comfyui_prompt_model: p.comfyui_prompt_model,
+            comfyui_prompt_language: p.comfyui_prompt_language,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "預覽失敗");
+        renderCustomPrompts(data.prompts || []);
+        const modeText = p.comfyui_prompt_mode === "script_direct" ? "直接沿用簡介＋旁白" : "Ollama 生成";
+        showToast(`已產生 ${data.count} 組分鏡提示詞（${modeText}，${data.elapsed_sec}s），可直接微調後開始製作！`);
+      } catch (e) {
+        showToast("產生分鏡提示詞失敗：" + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 預覽／編輯分鏡提示詞";
+      }
+    }
+
     function onPresetChange() {
       const preset = document.getElementById("comfyui_preset").value;
       document.getElementById("customWorkflowBox").style.display = preset === "custom" ? "block" : "none";
@@ -1085,6 +1199,22 @@
           mSel.value = prevModel;
         }
 
+        // Populate dedicated ComfyUI prompt Ollama model selector
+        const pmSel = document.getElementById("comfyui_prompt_model");
+        if (pmSel) {
+          const prevPm = pmSel.value || (data.config && data.config.comfyui_prompt_model) || "";
+          pmSel.innerHTML = '<option value="">跟隨上方主 Ollama 模型</option>';
+          (data.ollama.models || []).forEach(m => {
+            const opt = document.createElement("option");
+            opt.value = m;
+            opt.textContent = m;
+            pmSel.appendChild(opt);
+          });
+          if (prevPm && (data.ollama.models || []).includes(prevPm)) {
+            pmSel.value = prevPm;
+          }
+        }
+
         // Populate Vision Ollama models (prioritize vision-capable models like gemma4:31b, qwen3.6:35b)
         const vSel = document.getElementById("vision_ollama_model");
         const prevVModel = vSel.value || (data.config && data.config.vision_ollama_model);
@@ -1111,6 +1241,9 @@
           if (cfg.comfyui_cfg !== undefined) document.getElementById("comfyui_cfg").value = cfg.comfyui_cfg;
           if (cfg.comfyui_negative_prompt) document.getElementById("comfyui_negative_prompt").value = cfg.comfyui_negative_prompt;
           if (cfg.comfyui_custom_workflow) document.getElementById("comfyui_custom_workflow").value = cfg.comfyui_custom_workflow;
+          if (cfg.comfyui_prompt_mode) document.getElementById("comfyui_prompt_mode").value = cfg.comfyui_prompt_mode;
+          if (cfg.comfyui_prompt_language) document.getElementById("comfyui_prompt_language").value = cfg.comfyui_prompt_language;
+          onComfyPromptModeChange();
           if (cfg.nanobanana2_api_base_url) document.getElementById("nanobanana2_api_base_url").value = cfg.nanobanana2_api_base_url;
           if (cfg.nanobanana2_api_key) document.getElementById("nanobanana2_api_key").value = cfg.nanobanana2_api_key;
           if (cfg.nanobanana2_model) document.getElementById("nanobanana2_model").value = cfg.nanobanana2_model;
@@ -1169,6 +1302,7 @@
           : document.getElementById("topic").value.trim(),
         niche: document.getElementById("niche").value.trim(),
         custom_script: document.getElementById("custom_script").value.trim(),
+        custom_description: document.getElementById("custom_description").value.trim(),
         language: document.getElementById("language").value,
         target_duration_minutes: Math.min(60, Math.max(0, Number(document.getElementById("target_duration_minutes").value) || 0)),
         script_sentence_length: Math.min(500, Math.max(2, Number(document.getElementById("script_sentence_length").value) || 5)),
@@ -1192,6 +1326,10 @@
         comfyui_cfg: Number(document.getElementById("comfyui_cfg").value),
         comfyui_negative_prompt: document.getElementById("comfyui_negative_prompt").value.trim(),
         comfyui_custom_workflow: document.getElementById("comfyui_custom_workflow").value,
+        comfyui_prompt_mode: document.getElementById("comfyui_prompt_mode").value,
+        comfyui_prompt_model: document.getElementById("comfyui_prompt_model").value,
+        comfyui_prompt_language: document.getElementById("comfyui_prompt_language").value,
+        custom_image_prompts: getCustomPrompts(),
         nanobanana2_api_base_url: document.getElementById("nanobanana2_api_base_url").value.trim(),
         nanobanana2_api_key: document.getElementById("nanobanana2_api_key").value.trim(),
         nanobanana2_model: document.getElementById("nanobanana2_model").value.trim(),
@@ -1387,10 +1525,20 @@
     async function testImageSource() {
       const p = collectPayload();
       const mode = p.image_provider;
-      let prompt = "A futuristic glowing AI data center in Taipei at sunset, cinematic 8k photography, vibrant neon reflections";
-      if (mode === "free_stock") prompt = document.getElementById("test_free_stock_q").value.trim() || "futuristic technology";
-      if (mode === "pexels") prompt = document.getElementById("test_pexels_q").value.trim() || "modern city night";
-      if (mode === "pixabay") prompt = document.getElementById("test_pixabay_q").value.trim() || "nature mountain";
+      let prompt = "";
+      if (mode === "comfyui") {
+        // If user already generated/edited custom prompts, test with #1; otherwise let backend derive from script & description using comfyui_prompt_mode
+        const customPrompts = getCustomPrompts();
+        prompt = customPrompts.length ? customPrompts[0] : "";
+      } else if (mode === "free_stock") {
+        prompt = document.getElementById("test_free_stock_q").value.trim() || "futuristic technology";
+      } else if (mode === "pexels") {
+        prompt = document.getElementById("test_pexels_q").value.trim() || "modern city night";
+      } else if (mode === "pixabay") {
+        prompt = document.getElementById("test_pixabay_q").value.trim() || "nature mountain";
+      } else {
+        prompt = "A futuristic glowing AI data center in Taipei at sunset, cinematic 8k photography, vibrant neon reflections";
+      }
 
       showToast(`正在測試 ${mode} 取得圖片，請稍候...`);
       try {
@@ -1401,9 +1549,10 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "測試失敗");
+        const shownPrompt = data.used_prompt || prompt;
         openModal(
           `圖片來源測試成功 [${mode}] (${data.elapsed_sec}s)`,
-          `<div>查詢/提示：${prompt} · 比例 ${p.aspect_ratio}</div><img src="${data.image_url}" alt="test" />`
+          `<div style="margin-bottom:8px;line-height:1.5;"><strong>實際使用提示詞：</strong>${shownPrompt}<br/>比例 ${p.aspect_ratio}</div><img src="${data.image_url}" alt="test" />`
         );
       } catch (e) {
         showToast(`測試失敗：${e.message}`, true);
@@ -1432,11 +1581,12 @@
         if (!res.ok) throw new Error(data.detail || "生成失敗");
         if (data.topic) document.getElementById("topic").value = data.topic;
         document.getElementById("custom_script").value = data.script || "";
-        showToast("已由 Ollama 產生腳本草稿，可直接微調後再生成影片！");
+        if (data.description) document.getElementById("custom_description").value = data.description;
+        showToast("已由 Ollama 產生腳本與影片簡介草稿，可直接微調或預覽 ComfyUI 分鏡提示詞！");
       } catch (e) {
         showToast("腳本生成失敗：" + e.message, true);
       } finally {
-        btn.disabled = false; btn.textContent = "用 Ollama 生成腳本草稿";
+        btn.disabled = false; btn.textContent = "用 Ollama 生成腳本與簡介草稿";
       }
     }
 
